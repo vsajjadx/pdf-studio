@@ -64,12 +64,14 @@ APP_USER_MODEL_ID = "PDFStudio.PDFStudio.1"     # Windows taskbar identity (own 
 # ============================================================================
 #  FAST MERGE MODE  (runs before any Qt import so it starts quickly)
 # ============================================================================
-IMG_EXT = (
-    ".jpg", ".jpeg", ".jfif", ".jpe", ".png", ".apng", ".bmp", ".dib",
-    ".tif", ".tiff", ".webp", ".gif", ".ico", ".icns", ".avif", ".heic",
-    ".heif", ".jp2", ".j2k", ".jpf", ".jpx", ".tga", ".pcx", ".dds",
-    ".pbm", ".pgm", ".ppm", ".pnm", ".psd", ".qoi", ".xbm", ".xpm",
-)
+def _readable_image_extensions():
+    from PIL import Image
+    extensions = {ext.lower() for ext, codec in Image.registered_extensions().items()
+                  if codec in Image.OPEN and codec not in {"PDF", "EPS", "MPEG"}}
+    return tuple(sorted(extensions | {".heic", ".heif", ".svg"}))
+
+
+IMG_EXT = _readable_image_extensions()
 ALL_EXT = (".pdf",) + IMG_EXT
 MERGE_TAG = "::merge::"                                    # first line of a hand-over: "combine the files below"
 
@@ -167,6 +169,10 @@ def _read_image(path):
     from io import BytesIO
     from PIL import Image, ImageOps
 
+    if path.lower().endswith(".svg"):
+        with _ensure_fitz().open(path) as vector:
+            pix = vector[0].get_pixmap(alpha=True)
+            return pix.width, pix.height, {"stream": pix.tobytes("png")}
     if path.lower().endswith((".heic", ".heif")):
         from pillow_heif import register_heif_opener
         register_heif_opener()
