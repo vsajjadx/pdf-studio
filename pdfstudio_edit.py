@@ -54,6 +54,8 @@ class ParagraphDialog(QDialog):
         self.align = QComboBox()
         self.align.addItems(["Auto", "Left", "Centre", "Right", "Justify"])
         form.addRow("Paragraph alignment", self.align)
+        self.continue_pages = QCheckBox("Insert continuation pages if the paragraph overflows")
+        form.addRow(self.continue_pages)
         lines = []
         for line in obj["lines"]:
             spans = []
@@ -107,6 +109,34 @@ class ParagraphDialog(QDialog):
                          f'style="text-align:{alignment}">{"".join(runs) or "<br>"}</div>')
             block = block.next()
         return "".join(parts)
+
+
+def paginate_paragraph(engine, markup, first_box, paper):
+    """Lay out on temporary PDF pages before modifying the user's document."""
+    stream = BytesIO()
+    writer = engine.DocumentWriter(stream)
+    story = engine.Story(html=markup, user_css="body {margin:0}")
+    box = engine.Rect(first_box)
+    continuation = engine.Rect(box.x0, min(36, paper.height * .08),
+                               box.x1, paper.height - min(36, paper.height * .08))
+    bounds = []
+    try:
+        while True:
+            more, used = story.place(box)
+            device = writer.begin_page(paper)
+            story.draw(device)
+            writer.end_page()
+            bounds.append(engine.Rect(used))
+            if not more:
+                break
+            if len(bounds) > 1 and bounds[-1].height < .01:
+                raise ValueError("Text cannot fit at this width and font size.")
+            if len(bounds) >= 1000:
+                raise ValueError("A paragraph exceeds 1000 pages. Split it into sections.")
+            box = continuation
+    finally:
+        writer.close()
+    return engine.open("pdf", stream.getvalue()), bounds
 
 
 class PictureDialog(QDialog):
@@ -168,3 +198,4 @@ class PictureDialog(QDialog):
         pix = QPixmap()
         pix.loadFromData(self.png(self.thumbnail))
         self.preview.setPixmap(pix)
+
