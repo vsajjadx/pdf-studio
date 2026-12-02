@@ -5033,6 +5033,7 @@ class DocTab(QWidget):
         return self.doc.tobytes(garbage=3, deflate=True)
 
     def _write(self, p):
+        self._commit_editor()
         try:
             data = self._pdf_bytes()
             with open(p, "wb") as f:
@@ -5318,6 +5319,10 @@ class DocTab(QWidget):
     # ---------- page operations ----------
     def delete_pages(self):
         if not self.doc:
+            return
+        if self.edit_mode:
+            if self.edit_sel and self.edit_page is not None:
+                self._apply_delete(self.edit_page)
             return
         rows = sorted({self.thumbs.row(i) for i in self.thumbs.selectedItems()}) or [self.cur]
         if len(rows) >= len(self.doc):
@@ -6137,6 +6142,9 @@ class DocTab(QWidget):
             self.edit_page, self.edit_sel = idx, [o]
             self._sel_changed()
             self._open_editor(lab, o)
+        elif o is not None and o["kind"] == "image":
+            self.edit_page, self.edit_sel = idx, [o]
+            self.edit_selected_object()
         elif o is None:
             self.edit_page, self.edit_sel = idx, []
             self._open_editor(lab, None, pt)
@@ -6302,6 +6310,8 @@ class DocTab(QWidget):
 
     def _remove_objects(self, page, objs):
         """Take the objects off the page (text, images and vector shapes each in their own pass)."""
+        if any(True for _ in page.annots(types=[fitz.PDF_ANNOT_REDACT])):
+            raise ValueError("This page has pending redactions. Resolve them before editing objects.")
         texts = [o for o in objs if o["kind"] == "text"]
         for o in texts:
             page.add_redact_annot(o["rect"] + (0.3, 0.3, -0.3, -0.3), fill=False)
@@ -6309,11 +6319,12 @@ class DocTab(QWidget):
             _apply_redactions(page, text=getattr(fitz, "PDF_REDACT_TEXT_REMOVE", 0))
         for o in objs:
             if o["kind"] == "image":
-                try:
-                    page.delete_image(o["xref"])
-                except Exception:
-                    page.add_redact_annot(o["rect"], fill=False)
-                    _apply_redactions(page, images=getattr(fitz, "PDF_REDACT_IMAGE_REMOVE", 1))
+                # Deleting an xref also changes every other use of that picture in the PDF.
+                overlaps = [im for im in page.get_image_info() if fitz.Rect(im["bbox"]).intersects(o["rect"])]
+                if len(overlaps) != 1:
+                    raise ValueError("Cannot isolate this picture from an overlapping picture.")
+                page.add_redact_annot(o["rect"], fill=False)
+                _apply_redactions(page, images=fitz.PDF_REDACT_IMAGE_REMOVE)
         draws = [o for o in objs if o["kind"] == "draw"]
         if draws:
             _remove_draws(page, draws)
@@ -6517,7 +6528,10 @@ class DocTab(QWidget):
         try:
             self._remove_objects(self.doc[idx], objs)
         except Exception as e:
+            self.undo()
+            self.redo_stack.clear()
             QMessageBox.warning(self.main, "Edit failed", str(e))
+            return
         self._finish_edit(idx)
 
     def _apply_text_edit(self, idx, obj, text, fmt=None):
@@ -6584,6 +6598,62 @@ class DocTab(QWidget):
             self._finish_edit(idx, [rect])
         except Exception as error:
             QMessageBox.warning(self.main, "Insert picture", str(error))
+
+    def edit_selected_object(self):
+        from io import BytesIO
+        from PIL import Image
+        from pdfstudio_edit import ParagraphDialog, PictureDialog
+
+        self._commit_editor()
+        if len(self.edit_sel) != 1 or self.edit_sel[0]["kind"] not in ("text", "image"):
+            QMessageBox.information(self, "Edit object", "In Edit mode, select one text block or picture.")
+            return
+        obj, idx = self.edit_sel[0], self.edit_page
+        page = self.doc[idx]
+        rect = fitz.Rect(obj["rect"])
+        try:
+            if obj["kind"] == "image":
+                info = self.doc.extract_image(obj["xref"])
+                with Image.open(BytesIO(info["image"])) as source:
+                    image = source.convert("RGBA")
+                if info.get("smask"):
+                    mask = fitz.Pixmap(self.doc, info["smask"]).tobytes("png")
+                    with Image.open(BytesIO(mask)) as alpha:
+                        image.putalpha(alpha.convert("L").resize(image.size))
+                dialog = PictureDialog(self, image)
+                if not dialog.exec():
+                    return
+                data = dialog.png(dialog.source)
+            else:
+                dialog = ParagraphDialog(self, obj, page.cropbox.width - rect.x0)
+                if not dialog.exec():
+                    return
+                markup = dialog.markup()
+                rect.x1 = rect.x0 + dialog.width.value()
+                rect.y1 = page.cropbox.height
+                # Keep reflow above the next text block in this column.
+                for other in self.page_objects(idx):
+                    box = other["rect"]
+                    if other is not obj and other["kind"] == "text" and box.y0 >= obj["rect"].y1 and box.x0 < rect.x1 and box.x1 > rect.x0:
+                        rect.y1 = min(rect.y1, box.y0)
+            self.snapshot()
+            try:
+                self._remove_objects(page, [obj])
+                if obj["kind"] == "image":
+                    page.insert_image(rect, stream=data)
+                else:
+                    spare, _ = page.insert_htmlbox(rect, markup, css="body {margin:0}", scale_low=1)
+                    if spare < 0:
+                        raise ValueError("Text does not fit. Widen the box or reduce the font size.")
+                    rect.y1 -= spare
+                    self._fonts_added = True
+            except Exception:
+                self.undo()
+                self.redo_stack.clear()
+                raise
+            self._finish_edit(idx, [rect])
+        except Exception as error:
+            QMessageBox.warning(self, "Edit object", str(error))
 
     def _apply_new_shape(self, idx, kind, x0, y0, x1, y1):
         st = self.panel.shape_style()
@@ -7143,7 +7213,9 @@ class Main(DarkTitleBarMixin, QMainWindow):
                       self._act("Rotate", call("rotate"), "Ctrl+R", icon=SP.SP_BrowserReload)],
             "Edit": [self._act("Undo", call("undo"), "Ctrl+Z", icon=SP.SP_ArrowBack),
                      self._act("Redo", call("redo"), "Ctrl+Y", icon=SP.SP_ArrowForward),
-                     self._act("Insert picture…", call("insert_picture")), self.a_edit],
+                     self._act("Insert picture…", call("insert_picture")),
+                     self._act("Format paragraph / edit picture…", call("edit_selected_object"), "Ctrl+Shift+E"),
+                     self.a_edit],
             "View": [self._act("Zoom in", lambda: self._zoom(1.2), "Ctrl+="),
                      self._act("Zoom out", lambda: self._zoom(1 / 1.2), "Ctrl+-"),
                      self._act("Next tab", lambda: self.step_tab(1), "Ctrl+PgDown"),
