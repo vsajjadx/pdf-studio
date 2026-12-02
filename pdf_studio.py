@@ -4009,7 +4009,13 @@ class EditPanel(QFrame):
         self.b_border.clicked.connect(self.border_requested.emit)
         r2.addWidget(self.b_border)
         r2.addStretch(1)
-        col.addLayout(r2)
+        shapes = QWidget()
+        shapes.setLayout(r2)
+        shapes.hide()
+        more = self._tool("Shapes and borders", "Show drawing tools", True)
+        more.toggled.connect(shapes.setVisible)
+        r1.addWidget(more)
+        col.addWidget(shapes)
 
     # ---- small helpers ----
     def _tool(self, text, tip, checkable):
@@ -4267,6 +4273,10 @@ class PageLabel(QLabel):
             e.ignore()                                      # e.g. middle button -> handled by the scroll area
 
     def mouseDoubleClickEvent(self, e):
+        if self.ctl and not self._editing() and e.button() == Qt.MouseButton.LeftButton:
+            point = fitz.Point(e.position().x() / self.ctl.zoom, e.position().y() / self.ctl.zoom)
+            if self.ctl._hit(self.index, point) is not None:
+                self.ctl.main.a_edit.trigger()
         if self._editing() and e.button() == Qt.MouseButton.LeftButton:
             self.ctl.edit_double_click(self, e.position())
             e.accept()
@@ -6572,7 +6582,7 @@ class DocTab(QWidget):
                 used = rc if used is None else (used | rc)
         self._finish_edit(idx, [used] if used is not None else None)
 
-    def insert_picture(self):
+    def insert_picture(self, layer=False):
         if not self.doc:
             return
         pattern = " ".join("*" + ext for ext in IMG_EXT)
@@ -6590,7 +6600,15 @@ class DocTab(QWidget):
             rect = fitz.Rect(x, y, x + w, y + h)
             self.snapshot()
             try:
-                page.insert_image(rect, **payload)
+                if layer:
+                    # Attach visibility to a separate form for this placement. Image xrefs may be shared.
+                    with fitz.open() as artwork:
+                        art_page = artwork.new_page(width=w, height=h)
+                        art_page.insert_image(art_page.rect, **payload)
+                        group = self.doc.add_ocg("Picture: " + os.path.basename(path))
+                        page.show_pdf_page(rect, artwork, 0, oc=group)
+                else:
+                    page.insert_image(rect, **payload)
             except Exception:
                 self.undo()
                 self.redo_stack.clear()
@@ -6599,10 +6617,52 @@ class DocTab(QWidget):
         except Exception as error:
             QMessageBox.warning(self.main, "Insert picture", str(error))
 
+    def picture_layers(self):
+        groups = self.doc.get_ocgs()
+        state = self.doc.get_layer() if groups else {}
+        locked = set(state.get("locked", []))
+        for peers in state.get("rbgroups", []):
+            locked.update(peers)
+        layers = {xref: info for xref, info in groups.items()
+                  if info["name"].startswith("Picture: ") and xref not in locked}
+        if not layers:
+            QMessageBox.information(self, "Picture layers", "Use Edit → Insert picture layer first.")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Visible picture layers")
+        layout = QVBoxLayout(dialog)
+        checks = {}
+        for xref, info in layers.items():
+            check = QCheckBox(info["name"][9:])
+            check.setChecked(info["on"])
+            layout.addWidget(check)
+            checks[xref] = check
+        from pdfstudio_edit import buttons
+        buttons(dialog, layout)
+        if not dialog.exec():
+            return
+        changes = {xref: box.isChecked() for xref, box in checks.items()
+                   if box.isChecked() != layers[xref]["on"]}
+        if not changes:
+            return
+        self.snapshot()
+        try:
+            on, off = set(state.get("on", [])), set(state.get("off", []))
+            for xref, visible in changes.items():
+                on.discard(xref)
+                off.discard(xref)
+                (on if visible else off).add(xref)
+            self.doc.set_layer(-1, on=sorted(on), off=sorted(off))
+            self.refresh_thumbs(self.cur)
+        except Exception as error:
+            self.undo()
+            self.redo_stack.clear()
+            QMessageBox.warning(self, "Picture layers", str(error))
+
     def edit_selected_object(self):
         from io import BytesIO
         from PIL import Image
-        from pdfstudio_edit import ParagraphDialog, PictureDialog
+        from pdfstudio_edit import ParagraphDialog, PictureDialog, paginate_paragraph
 
         self._commit_editor()
         if len(self.edit_sel) != 1 or self.edit_sel[0]["kind"] not in ("text", "image"):
@@ -6611,6 +6671,7 @@ class DocTab(QWidget):
         obj, idx = self.edit_sel[0], self.edit_page
         page = self.doc[idx]
         rect = fitz.Rect(obj["rect"])
+        flow = None
         try:
             if obj["kind"] == "image":
                 info = self.doc.extract_image(obj["xref"])
@@ -6636,11 +6697,21 @@ class DocTab(QWidget):
                     box = other["rect"]
                     if other is not obj and other["kind"] == "text" and box.y0 >= obj["rect"].y1 and box.x0 < rect.x1 and box.x1 > rect.x0:
                         rect.y1 = min(rect.y1, box.y0)
+                if dialog.continue_pages.isChecked() and dialog.editor.toPlainText().strip():
+                    paper = fitz.Rect(0, 0, page.cropbox.width, page.cropbox.height)
+                    flow, bounds = paginate_paragraph(fitz, markup, rect, paper)
             self.snapshot()
             try:
                 self._remove_objects(page, [obj])
                 if obj["kind"] == "image":
                     page.insert_image(rect, stream=data)
+                elif flow is not None:
+                    for n, bound in enumerate(bounds):
+                        target = self.doc.new_page(pno=idx+n, width=paper.width, height=paper.height) if n else page
+                        if bound.height > 0 and flow[n].get_contents():
+                            target.show_pdf_page(paper, flow, n)
+                    rect = bounds[0]
+                    self._fonts_added = True
                 else:
                     spare, _ = page.insert_htmlbox(rect, markup, css="body {margin:0}", scale_low=1)
                     if spare < 0:
@@ -6651,9 +6722,15 @@ class DocTab(QWidget):
                 self.undo()
                 self.redo_stack.clear()
                 raise
-            self._finish_edit(idx, [rect])
+            if flow is not None and len(bounds) > 1:
+                self.refresh_thumbs(idx)
+            else:
+                self._finish_edit(idx, [rect])
         except Exception as error:
             QMessageBox.warning(self, "Edit object", str(error))
+        finally:
+            if flow is not None:
+                flow.close()
 
     def _apply_new_shape(self, idx, kind, x0, y0, x1, y1):
         st = self.panel.shape_style()
@@ -7168,7 +7245,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
         m = self.menuBar()
         tb = QToolBar("main")
         tb.setMovable(False)
-        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         tb.setIconSize(QSize(18, 18))
         tb.setToolTipDuration(2600)
         self.toolbar = tb                                    # placed under the tab strip (see __init__)
@@ -7194,7 +7271,8 @@ class Main(DarkTitleBarMixin, QMainWindow):
             p.drawRect(QRectF(19, 10, 26, 20)),
             p.drawRect(QRectF(19, 40, 26, 14)),
             p.drawLine(QPointF(24, 46), QPointF(40, 46))))
-        self.a_edit = self._act("Edit text", self.toggle_edit, "Ctrl+E", True, SP.SP_FileDialogDetailedView)
+        combine_action = self._act("Combine…", self.combine_dialog)
+        self.a_edit = self._act("Edit PDF", self.toggle_edit, "Ctrl+E", True, SP.SP_FileDialogDetailedView)
         # Close tab / Delete page(s) / Move up / Move down / Merge PDFs are no longer shown in the menus or the
         # toolbar (tabs have their x, thumbnails have the trash button and drag-to-reorder). The keyboard
         # shortcuts keep working through hidden window-level actions.
@@ -7214,6 +7292,8 @@ class Main(DarkTitleBarMixin, QMainWindow):
             "Edit": [self._act("Undo", call("undo"), "Ctrl+Z", icon=SP.SP_ArrowBack),
                      self._act("Redo", call("redo"), "Ctrl+Y", icon=SP.SP_ArrowForward),
                      self._act("Insert picture…", call("insert_picture")),
+                     self._act("Insert picture layer…", call("insert_picture", True)),
+                     self._act("Picture layers…", call("picture_layers")),
                      self._act("Format paragraph / edit picture…", call("edit_selected_object"), "Ctrl+Shift+E"),
                      self.a_edit],
             "View": [self._act("Zoom in", lambda: self._zoom(1.2), "Ctrl+="),
@@ -7228,13 +7308,20 @@ class Main(DarkTitleBarMixin, QMainWindow):
             m.addMenu(menu)
             for a in lst:
                 menu.addAction(a)
-        for title in ("File", "Pages", "Edit"):
-            toolbar_actions = acts[title]
             if title == "File":
-                toolbar_actions = [acts[title][0], acts[title][1], acts[title][3]]
-            for a in toolbar_actions:
-                tb.addAction(a)
-            tb.addSeparator()
+                menu.addAction(combine_action)
+        for action in (acts["File"][0], combine_action, acts["File"][1], acts["File"][3]):
+            tb.addAction(action)
+        tb.addSeparator()
+        for action in (self.a_edit, acts["Edit"][2], acts["Edit"][0], acts["Edit"][1]):
+            tb.addAction(action)
+
+    def combine_dialog(self):
+        patterns = " ".join("*" + ext for ext in ALL_EXT)
+        paths, _ = QFileDialog.getOpenFileNames(self, "Combine PDFs and pictures", "",
+                                                f"PDFs and pictures ({patterns});;All files (*)")
+        if paths:
+            self.open_combined(sorted(paths, key=_natural_key))
 
     def _zoom(self, f):
         t = self.cur_tab()
@@ -7243,6 +7330,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
 
     def toggle_edit(self):
         on = self.a_edit.isChecked()
+        self.a_edit.setText("Done editing" if on else "Edit PDF")
         for i in range(self.tabs.count()):
             self.tabs.widget(i).set_edit(on)
 
