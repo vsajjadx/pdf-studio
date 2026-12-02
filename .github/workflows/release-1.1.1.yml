@@ -1,0 +1,60 @@
+name: Publish PDF Studio 1.1.1 installer
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-1.1.1.yml']
+permissions: {}
+jobs:
+  package:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a0a7fbe9edf3c443b368342cfc245cbc6ec4564d
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt pyinstaller
+      - name: Package the Windows editor
+        run: >
+          python -m PyInstaller --noconfirm --onedir --windowed --noupx
+          --runtime-hook pdfstudio_rthook.py --hidden-import pymupdf
+          --hidden-import fontTools.subset --collect-submodules fontTools.ttLib
+          --exclude-module pymupdf4llm --exclude-module pymupdf.layout --exclude-module pymupdf_layout
+          --exclude-module onnxruntime --exclude-module numpy
+          --name PDFStudio --icon pdfstudio.ico pdf_studio.py
+      - name: Build and verify Setup
+        run: |
+          Remove-Item dist/PDFStudio/_internal/icuuc.dll -ErrorAction SilentlyContinue
+          python build_windows_installer.py dist/PDFStudio PDFStudio.msi 1.1.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /win32icon:pdfstudio.ico /out:PDFStudio-Setup-1.1.1-x64.exe '/resource:PDFStudio.msi,PDFStudio.msi' installer\PdfStudioSetup.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = (Resolve-Path PDFStudio-Setup-1.1.1-x64.exe).Path
+          $assembly = [Reflection.Assembly]::LoadFile($exe)
+          $stream = $assembly.GetManifestResourceStream('PDFStudio.msi')
+          if ((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash PDFStudio.msi).Hash) { throw 'Embedded MSI mismatch' }
+          $stream.Dispose()
+          (Get-FileHash $exe).Hash | Set-Content PDFStudio-Setup-1.1.1-x64.sha256 -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-setup
+          path: PDFStudio-Setup-1.1.1-x64.*
+          if-no-files-found: error
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-setup
+      - name: Publish installer on GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.1.1 PDFStudio-Setup-1.1.1-x64.exe PDFStudio-Setup-1.1.1-x64.sha256 --repo vsajjadx/pdf-studio --target a0a7fbe9edf3c443b368342cfc245cbc6ec4564d --title "PDF Studio 1.1.1" --notes "Windows x64 installer. Setup closes the running editor and gives you a chance to save open documents. Includes WebP and HEIC Combine, per-document print defaults, paragraph formatting and picture editing." --latest
