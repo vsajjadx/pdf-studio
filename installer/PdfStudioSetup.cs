@@ -21,6 +21,8 @@ internal static class PdfStudioSetup
     [DllImport("user32.dll", SetLastError=true)] private static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, UIntPtr w, IntPtr l, uint flags, uint timeout, out UIntPtr result);
     [DllImport("user32.dll")] private static extern bool PostThreadMessage(uint tid, uint msg, UIntPtr w, IntPtr l);
 
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr hwnd, int cmd);
+
     private static List<IntPtr> Windows(int pid)
     {
         List<IntPtr> windows = new List<IntPtr>();
@@ -69,8 +71,23 @@ internal static class PdfStudioSetup
                         break;
                     }
                 }
-                if (main == IntPtr.Zero || !IsWindowEnabled(main))
+                if (main == IntPtr.Zero) {
+                    // A --background launch creates only the Qt tray window until a document is opened.
+                    IntPtr tray = Windows(p.Id).Find(h => Title(h) == "QTrayIconMessageWindow");
+                    if (tray != IntPtr.Zero && !Windows(p.Id).Exists(h => IsWindowVisible(h) && Title(h).Length > 0)) {
+                        uint trayPid;
+                        PostThreadMessage(GetWindowThreadProcessId(tray, out trayPid), 0x12, UIntPtr.Zero, IntPtr.Zero);
+                        if (p.WaitForExit(3000)) continue;
+                    }
+                    throw new InvalidOperationException("PDF Studio is starting or busy. Please run Setup again.");
+                }
+                if (!IsWindowEnabled(main))
                     throw new InvalidOperationException("Finish the open PDF Studio dialog, then run Setup again.");
+                if (!IsWindowVisible(main)) {
+                    ShowWindowAsync(main, 5);
+                    for (int i = 0; i < 50 && !IsWindowVisible(main); i++) Thread.Sleep(20);
+                    if (!IsWindowVisible(main)) throw new InvalidOperationException("Could not activate PDF Studio to close its documents.");
+                }
                 uint pid;
                 uint thread = GetWindowThreadProcessId(main, out pid);
                 UIntPtr result;
@@ -78,7 +95,7 @@ internal static class PdfStudioSetup
                 if (SendMessageTimeout(main, 0x10, UIntPtr.Zero, IntPtr.Zero, 2, 300000, out result) == IntPtr.Zero && !p.HasExited)
                     throw new InvalidOperationException("PDF Studio did not finish closing. Setup has stopped.");
                 if (p.WaitForExit(600)) continue;
-                if (IsWindowVisible(main) || Windows(p.Id).Exists(h => IsWindowVisible(h) && Title(h).Length > 0))
+                if (Title(main).StartsWith("*") || IsWindowVisible(main) || Windows(p.Id).Exists(h => IsWindowVisible(h) && Title(h).Length > 0))
                     throw new InvalidOperationException("PDF Studio is still open. Your update was cancelled.");
                 // A tray instance stays alive after the document window has accepted Close.
                 PostThreadMessage(thread, 0x12, UIntPtr.Zero, IntPtr.Zero);
