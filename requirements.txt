@@ -1,3 +1,5 @@
 PyQt6
 pymupdf
 fonttools
+Pillow>=11.3
+pillow-heif
