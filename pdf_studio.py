@@ -64,7 +64,14 @@ APP_USER_MODEL_ID = "PDFStudio.PDFStudio.1"     # Windows taskbar identity (own 
 # ============================================================================
 #  FAST MERGE MODE  (runs before any Qt import so it starts quickly)
 # ============================================================================
-IMG_EXT = (".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp", ".gif")
+def _readable_image_extensions():
+    from PIL import Image
+    extensions = {ext.lower() for ext, codec in Image.registered_extensions().items()
+                  if codec in Image.OPEN and codec not in {"PDF", "EPS", "MPEG"}}
+    return tuple(sorted(extensions | {".heic", ".heif", ".svg"}))
+
+
+IMG_EXT = _readable_image_extensions()
 ALL_EXT = (".pdf",) + IMG_EXT
 MERGE_TAG = "::merge::"                                    # first line of a hand-over: "combine the files below"
 
@@ -158,6 +165,44 @@ def merge_main(paths):
     return [MERGE_TAG] + items                              # everything else is combined inside the app, in memory
 
 
+def _read_image(path):
+    from io import BytesIO
+    from PIL import Image, ImageOps
+
+    if path.lower().endswith(".svg"):
+        with _ensure_fitz().open(path) as vector:
+            pix = vector[0].get_pixmap(alpha=True)
+            return pix.width, pix.height, {"stream": pix.tobytes("png")}
+    if path.lower().endswith((".heic", ".heif")):
+        from pillow_heif import register_heif_opener
+        register_heif_opener()
+    with Image.open(path) as source:
+        image = ImageOps.exif_transpose(source)
+        width, height = image.size
+        # Preserve the original JPEG stream if no orientation correction was needed.
+        if source.format == "JPEG" and source.getexif().get(274, 1) == 1:
+            payload = {"filename": path}
+        else:
+            stream = BytesIO()
+            mode = "RGBA" if "A" in image.getbands() or "transparency" in image.info else "RGB"
+            image.convert(mode).save(stream, format="PNG")
+            payload = {"stream": stream.getvalue()}
+    return width, height, payload
+
+
+def _insert_image_page(doc, path, at=-1):
+    width, height, payload = _read_image(path)
+    w, h = (842, 595) if width > height else (595, 842)
+    scale = min((w - 40) / width, (h - 40) / height)
+    x, y = (w - width * scale) / 2, (h - height * scale) / 2
+    page = doc.new_page(pno=at, width=w, height=h)
+    try:
+        page.insert_image(fitz.Rect(x, y, w - x, h - y), **payload)
+    except Exception:
+        doc.delete_page(page.number)
+        raise
+
+
 def combine_to_doc(items):
     """Combine PDFs and images into ONE document held in memory. Nothing is written to disk: the result opens as an
     unsaved tab and becomes a file only when the user saves it. Returns (document, [skipped files])."""
@@ -167,13 +212,7 @@ def combine_to_doc(items):
     for p in items:
         try:
             if p.lower().endswith(IMG_EXT):                 # image -> one fitted page
-                pm = fitz.Pixmap(p)
-                w, h = (842, 595) if pm.width > pm.height else (595, 842)
-                page = out.new_page(width=w, height=h)
-                k = min((w - 40) / pm.width, (h - 40) / pm.height)
-                iw, ih = pm.width * k, pm.height * k
-                page.insert_image(fitz.Rect(w / 2 - iw / 2, h / 2 - ih / 2, w / 2 + iw / 2, h / 2 + ih / 2),
-                                  filename=p)
+                _insert_image_page(out, p)
                 continue
             with fitz.open(p) as d:
                 if d.needs_pass and not d.authenticate(""):
@@ -255,7 +294,12 @@ def _app_exe():
 
 
 def _install_dir():
-    return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Programs", "PDF Studio")
+    local = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    running = os.path.dirname(os.path.abspath(sys.executable))
+    managed = os.path.join(local, "PDFStudioApp")
+    if getattr(sys, "frozen", False) and os.path.normcase(os.path.dirname(running)) == os.path.normcase(managed):
+        return running
+    return os.path.join(local, "Programs", "PDF Studio")
 
 
 def _registered_exe():
@@ -434,7 +478,7 @@ def uninstall_context_menu():
     for old in ("PDFStudioMerge", "PDFStudioEdit"):
         _reg_delete_tree(f"{_REG_ROOT}\\.pdf\\shell\\{old}")
     _reg_delete_tree(f"Software\\Classes\\{_APP_ID}")
-    _reg_delete_tree("Software\\PDFStudio")
+    _reg_delete_tree("Software\\PDFStudio\\Capabilities")
     try:
         k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software\\RegisteredApplications", 0, winreg.KEY_SET_VALUE)
         winreg.DeleteValue(k, "PDF Studio")
@@ -3970,7 +4014,13 @@ class EditPanel(QFrame):
         self.b_border.clicked.connect(self.border_requested.emit)
         r2.addWidget(self.b_border)
         r2.addStretch(1)
-        col.addLayout(r2)
+        shapes = QWidget()
+        shapes.setLayout(r2)
+        shapes.hide()
+        more = self._tool("Shapes and borders", "Show drawing tools", True)
+        more.toggled.connect(shapes.setVisible)
+        r1.addWidget(more)
+        col.addWidget(shapes)
 
     # ---- small helpers ----
     def _tool(self, text, tip, checkable):
@@ -4228,6 +4278,10 @@ class PageLabel(QLabel):
             e.ignore()                                      # e.g. middle button -> handled by the scroll area
 
     def mouseDoubleClickEvent(self, e):
+        if self.ctl and not self._editing() and e.button() == Qt.MouseButton.LeftButton:
+            point = fitz.Point(e.position().x() / self.ctl.zoom, e.position().y() / self.ctl.zoom)
+            if self.ctl._hit(self.index, point) is not None:
+                self.ctl.main.a_edit.trigger()
         if self._editing() and e.button() == Qt.MouseButton.LeftButton:
             self.ctl.edit_double_click(self, e.position())
             e.accept()
@@ -4844,6 +4898,8 @@ class DocTab(QWidget):
         self.main = main
         self.doc, self.path, self.cur = None, None, 0
         self.title, self.suggest = None, None               # unsaved in-memory documents (Combine): tab name, proposed file name
+        self.redo_stack = []
+        self.print_preferences = None
         self.zoom, self.undo_stack, self.dirty = 1.4, [], False
         self.labels, self.ys, self.hs, self.imgs = [], [], [], {}
         self._armed_export_format = None
@@ -4945,6 +5001,8 @@ class DocTab(QWidget):
         except Exception as e:
             QMessageBox.warning(self.main, "Error", str(e))
             return False
+        self.print_preferences = None
+        self.redo_stack = []
         self.doc, self.path, self.cur, self.undo_stack, self.dirty = d, p, 0, [], False
         self._center_h = True
         self.refresh_thumbs()
@@ -4953,6 +5011,8 @@ class DocTab(QWidget):
     def load_doc(self, d, title, suggest):
         """Show a document that only exists in memory. It is dirty, so closing asks first, and Save asks for a file."""
         _ensure_fitz()
+        self.print_preferences = None
+        self.redo_stack = []
         self.doc, self.path, self.cur, self.undo_stack, self.dirty = d, None, 0, [], True
         self.title, self.suggest = title, suggest
         self._center_h = True
@@ -4988,6 +5048,7 @@ class DocTab(QWidget):
         return self.doc.tobytes(garbage=3, deflate=True)
 
     def _write(self, p):
+        self._commit_editor()
         try:
             data = self._pdf_bytes()
             with open(p, "wb") as f:
@@ -5248,22 +5309,35 @@ class DocTab(QWidget):
     # ---------- history ----------
     def snapshot(self):
         self.undo_stack.append(self.doc.tobytes())
+        self.redo_stack.clear()
         del self.undo_stack[:-15]
         self.set_dirty(True)
 
     def undo(self):
-        if self.undo_stack:
-            old, self.doc = self.doc, fitz.open("pdf", self.undo_stack.pop())
-            try:
-                old.close()
-            except Exception:
-                pass
-            self.dirty = True
-            self.refresh_thumbs()
+        self._restore_history(self.undo_stack, self.redo_stack)
+
+    def redo(self):
+        self._restore_history(self.redo_stack, self.undo_stack)
+
+    def _restore_history(self, source, destination):
+        if not source:
+            return
+        restored = fitz.open("pdf", source[-1])
+        destination.append(self.doc.tobytes())
+        source.pop()
+        self.doc.close()
+        self.doc = restored
+        self.edit_sel = []
+        self.dirty = True
+        self.refresh_thumbs(min(self.cur, len(restored) - 1))
 
     # ---------- page operations ----------
     def delete_pages(self):
         if not self.doc:
+            return
+        if self.edit_mode:
+            if self.edit_sel and self.edit_page is not None:
+                self._apply_delete(self.edit_page)
             return
         rows = sorted({self.thumbs.row(i) for i in self.thumbs.selectedItems()}) or [self.cur]
         if len(rows) >= len(self.doc):
@@ -5313,13 +5387,7 @@ class DocTab(QWidget):
         self.insert_files(paths, self.slot_at_y(y))
 
     def _image_page(self, path, at):
-        pm = fitz.Pixmap(path)
-        w, h = (842, 595) if pm.width > pm.height else (595, 842)
-        page = self.doc.new_page(pno=at, width=w, height=h)
-        k = min((w - 40) / pm.width, (h - 40) / pm.height)
-        iw, ih = pm.width * k, pm.height * k
-        page.insert_image(fitz.Rect(w / 2 - iw / 2, h / 2 - ih / 2, w / 2 + iw / 2, h / 2 + ih / 2),
-                          filename=path)
+        _insert_image_page(self.doc, path, at)
 
     def insert_files(self, paths, at):
         """Insert PDFs and/or images as pages at index `at` (between existing pages)."""
@@ -6089,6 +6157,9 @@ class DocTab(QWidget):
             self.edit_page, self.edit_sel = idx, [o]
             self._sel_changed()
             self._open_editor(lab, o)
+        elif o is not None and o["kind"] == "image":
+            self.edit_page, self.edit_sel = idx, [o]
+            self.edit_selected_object()
         elif o is None:
             self.edit_page, self.edit_sel = idx, []
             self._open_editor(lab, None, pt)
@@ -6254,6 +6325,8 @@ class DocTab(QWidget):
 
     def _remove_objects(self, page, objs):
         """Take the objects off the page (text, images and vector shapes each in their own pass)."""
+        if any(True for _ in page.annots(types=[fitz.PDF_ANNOT_REDACT])):
+            raise ValueError("This page has pending redactions. Resolve them before editing objects.")
         texts = [o for o in objs if o["kind"] == "text"]
         for o in texts:
             page.add_redact_annot(o["rect"] + (0.3, 0.3, -0.3, -0.3), fill=False)
@@ -6261,11 +6334,12 @@ class DocTab(QWidget):
             _apply_redactions(page, text=getattr(fitz, "PDF_REDACT_TEXT_REMOVE", 0))
         for o in objs:
             if o["kind"] == "image":
-                try:
-                    page.delete_image(o["xref"])
-                except Exception:
-                    page.add_redact_annot(o["rect"], fill=False)
-                    _apply_redactions(page, images=getattr(fitz, "PDF_REDACT_IMAGE_REMOVE", 1))
+                # Deleting an xref also changes every other use of that picture in the PDF.
+                overlaps = [im for im in page.get_image_info() if fitz.Rect(im["bbox"]).intersects(o["rect"])]
+                if len(overlaps) != 1:
+                    raise ValueError("Cannot isolate this picture from an overlapping picture.")
+                page.add_redact_annot(o["rect"], fill=False)
+                _apply_redactions(page, images=fitz.PDF_REDACT_IMAGE_REMOVE)
         draws = [o for o in objs if o["kind"] == "draw"]
         if draws:
             _remove_draws(page, draws)
@@ -6382,6 +6456,8 @@ class DocTab(QWidget):
         new_rects = []
         try:
             payloads = {o["xref"]: self._image_payload(o) for o in objs if o["kind"] == "image"}
+            if any(not payload for payload in payloads.values()):
+                raise ValueError("The selected picture could not be decoded.")
             self._remove_objects(page, objs)
             for o, anchor, sx, sy, dx, dy in items:
                 ax, ay = anchor
@@ -6418,7 +6494,10 @@ class DocTab(QWidget):
                     for path in o["paths"]:
                         _redraw_path(page, path, T, avg, ov)
         except Exception as e:
+            self.undo()
+            self.redo_stack.clear()
             QMessageBox.warning(self.main, "Edit failed", str(e))
+            return
         self._finish_edit(idx, new_rects)
 
     def _apply_transform(self, idx, anchor, sx, sy, dx, dy):
@@ -6450,7 +6529,10 @@ class DocTab(QWidget):
                 if r is not None:
                     rects.append(r)
         except Exception as e:
+            self.undo()
+            self.redo_stack.clear()
             QMessageBox.warning(self.main, "Edit failed", str(e))
+            return
         self._finish_edit(idx, rects)
 
     def _apply_delete(self, idx):
@@ -6461,16 +6543,24 @@ class DocTab(QWidget):
         try:
             self._remove_objects(self.doc[idx], objs)
         except Exception as e:
+            self.undo()
+            self.redo_stack.clear()
             QMessageBox.warning(self.main, "Edit failed", str(e))
+            return
         self._finish_edit(idx)
 
     def _apply_text_edit(self, idx, obj, text, fmt=None):
         page = self.doc[idx]
         self.snapshot()
-        self._remove_objects(page, [obj])
-        old = [("".join(sp["text"] for sp in ln["spans"])) for ln in obj["lines"]]
-        new = text.split("\n")
-        r = self._layout_text(page, obj, new, fmt or {}, {}, same_text=(new == old))
+        try:
+            self._remove_objects(page, [obj])
+            old = [("".join(sp["text"] for sp in ln["spans"])) for ln in obj["lines"]]
+            new = text.split("\n")
+            r = self._layout_text(page, obj, new, fmt or {}, {}, same_text=(new == old))
+        except Exception:
+            self.undo()
+            self.redo_stack.clear()
+            raise
         self._finish_edit(idx, [r] if r is not None else None)
 
     def _apply_new_text(self, idx, pt, text, fmt):
@@ -6496,6 +6586,156 @@ class DocTab(QWidget):
                 rc = fitz.Rect(pt.x, y - st["size"], pt.x + wmax, y + st["size"] * 0.3)
                 used = rc if used is None else (used | rc)
         self._finish_edit(idx, [used] if used is not None else None)
+
+    def insert_picture(self, layer=False):
+        if not self.doc:
+            return
+        pattern = " ".join("*" + ext for ext in IMG_EXT)
+        path, _ = QFileDialog.getOpenFileName(self, "Insert picture", "", f"Images ({pattern})")
+        if not path:
+            return
+        try:
+            width, height, payload = _read_image(path)
+            idx = self.cur
+            page = self.doc[idx]
+            box = page.cropbox
+            scale = min(1.0, box.width * 0.6 / width, box.height * 0.6 / height)
+            w, h = width * scale, height * scale
+            x, y = (box.width - w) / 2, (box.height - h) / 2
+            rect = fitz.Rect(x, y, x + w, y + h)
+            self.snapshot()
+            try:
+                if layer:
+                    # Attach visibility to a separate form for this placement. Image xrefs may be shared.
+                    with fitz.open() as artwork:
+                        art_page = artwork.new_page(width=w, height=h)
+                        art_page.insert_image(art_page.rect, **payload)
+                        group = self.doc.add_ocg("Picture: " + os.path.basename(path))
+                        page.show_pdf_page(rect, artwork, 0, oc=group)
+                else:
+                    page.insert_image(rect, **payload)
+            except Exception:
+                self.undo()
+                self.redo_stack.clear()
+                raise
+            self._finish_edit(idx, [rect])
+        except Exception as error:
+            QMessageBox.warning(self.main, "Insert picture", str(error))
+
+    def picture_layers(self):
+        groups = self.doc.get_ocgs()
+        state = self.doc.get_layer() if groups else {}
+        locked = set(state.get("locked", []))
+        for peers in state.get("rbgroups", []):
+            locked.update(peers)
+        layers = {xref: info for xref, info in groups.items()
+                  if info["name"].startswith("Picture: ") and xref not in locked}
+        if not layers:
+            QMessageBox.information(self, "Picture layers", "Use Edit → Insert picture layer first.")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Visible picture layers")
+        layout = QVBoxLayout(dialog)
+        checks = {}
+        for xref, info in layers.items():
+            check = QCheckBox(info["name"][9:])
+            check.setChecked(info["on"])
+            layout.addWidget(check)
+            checks[xref] = check
+        from pdfstudio_edit import buttons
+        buttons(dialog, layout)
+        if not dialog.exec():
+            return
+        changes = {xref: box.isChecked() for xref, box in checks.items()
+                   if box.isChecked() != layers[xref]["on"]}
+        if not changes:
+            return
+        self.snapshot()
+        try:
+            on, off = set(state.get("on", [])), set(state.get("off", []))
+            for xref, visible in changes.items():
+                on.discard(xref)
+                off.discard(xref)
+                (on if visible else off).add(xref)
+            self.doc.set_layer(-1, on=sorted(on), off=sorted(off))
+            self.refresh_thumbs(self.cur)
+        except Exception as error:
+            self.undo()
+            self.redo_stack.clear()
+            QMessageBox.warning(self, "Picture layers", str(error))
+
+    def edit_selected_object(self):
+        from io import BytesIO
+        from PIL import Image
+        from pdfstudio_edit import ParagraphDialog, PictureDialog, paginate_paragraph
+
+        self._commit_editor()
+        if len(self.edit_sel) != 1 or self.edit_sel[0]["kind"] not in ("text", "image"):
+            QMessageBox.information(self, "Edit object", "In Edit mode, select one text block or picture.")
+            return
+        obj, idx = self.edit_sel[0], self.edit_page
+        page = self.doc[idx]
+        rect = fitz.Rect(obj["rect"])
+        flow = None
+        try:
+            if obj["kind"] == "image":
+                info = self.doc.extract_image(obj["xref"])
+                with Image.open(BytesIO(info["image"])) as source:
+                    image = source.convert("RGBA")
+                if info.get("smask"):
+                    mask = fitz.Pixmap(self.doc, info["smask"]).tobytes("png")
+                    with Image.open(BytesIO(mask)) as alpha:
+                        image.putalpha(alpha.convert("L").resize(image.size))
+                dialog = PictureDialog(self, image)
+                if not dialog.exec():
+                    return
+                data = dialog.png(dialog.source)
+            else:
+                dialog = ParagraphDialog(self, obj, page.cropbox.width - rect.x0)
+                if not dialog.exec():
+                    return
+                markup = dialog.markup()
+                rect.x1 = rect.x0 + dialog.width.value()
+                rect.y1 = page.cropbox.height
+                # Keep reflow above the next text block in this column.
+                for other in self.page_objects(idx):
+                    box = other["rect"]
+                    if other is not obj and other["kind"] == "text" and box.y0 >= obj["rect"].y1 and box.x0 < rect.x1 and box.x1 > rect.x0:
+                        rect.y1 = min(rect.y1, box.y0)
+                if dialog.continue_pages.isChecked() and dialog.editor.toPlainText().strip():
+                    paper = fitz.Rect(0, 0, page.cropbox.width, page.cropbox.height)
+                    flow, bounds = paginate_paragraph(fitz, markup, rect, paper)
+            self.snapshot()
+            try:
+                self._remove_objects(page, [obj])
+                if obj["kind"] == "image":
+                    page.insert_image(rect, stream=data)
+                elif flow is not None:
+                    for n, bound in enumerate(bounds):
+                        target = self.doc.new_page(pno=idx+n, width=paper.width, height=paper.height) if n else page
+                        if bound.height > 0 and flow[n].get_contents():
+                            target.show_pdf_page(paper, flow, n)
+                    rect = bounds[0]
+                    self._fonts_added = True
+                else:
+                    spare, _ = page.insert_htmlbox(rect, markup, css="body {margin:0}", scale_low=1)
+                    if spare < 0:
+                        raise ValueError("Text does not fit. Widen the box or reduce the font size.")
+                    rect.y1 -= spare
+                    self._fonts_added = True
+            except Exception:
+                self.undo()
+                self.redo_stack.clear()
+                raise
+            if flow is not None and len(bounds) > 1:
+                self.refresh_thumbs(idx)
+            else:
+                self._finish_edit(idx, [rect])
+        except Exception as error:
+            QMessageBox.warning(self, "Edit object", str(error))
+        finally:
+            if flow is not None:
+                flow.close()
 
     def _apply_new_shape(self, idx, kind, x0, y0, x1, y1):
         st = self.panel.shape_style()
@@ -6620,7 +6860,6 @@ class Main(DarkTitleBarMixin, QMainWindow):
         self.server = None
         self._fitz_loader = None
         self._pending_open_paths = None
-        self._print_dialog_preferences = None    # session-only; cleared when this app process exits
         self._settings = QSettings("PDFStudio", "PDFStudio")     # remembers window size/position between runs
         self.resize(1200, 850)
         g = self._settings.value("window/geometry")
@@ -7011,7 +7250,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
         m = self.menuBar()
         tb = QToolBar("main")
         tb.setMovable(False)
-        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         tb.setIconSize(QSize(18, 18))
         tb.setToolTipDuration(2600)
         self.toolbar = tb                                    # placed under the tab strip (see __init__)
@@ -7037,7 +7276,8 @@ class Main(DarkTitleBarMixin, QMainWindow):
             p.drawRect(QRectF(19, 10, 26, 20)),
             p.drawRect(QRectF(19, 40, 26, 14)),
             p.drawLine(QPointF(24, 46), QPointF(40, 46))))
-        self.a_edit = self._act("Edit text", self.toggle_edit, "Ctrl+E", True, SP.SP_FileDialogDetailedView)
+        combine_action = self._act("Combine…", self.combine_dialog)
+        self.a_edit = self._act("Edit PDF", self.toggle_edit, "Ctrl+E", True, SP.SP_FileDialogDetailedView)
         # Close tab / Delete page(s) / Move up / Move down / Merge PDFs are no longer shown in the menus or the
         # toolbar (tabs have their x, thumbnails have the trash button and drag-to-reorder). The keyboard
         # shortcuts keep working through hidden window-level actions.
@@ -7054,7 +7294,13 @@ class Main(DarkTitleBarMixin, QMainWindow):
             "Pages": [self._act("Add blank page", call("add_blank"), "Ctrl+Shift+N", icon=SP.SP_FileDialogNewFolder),
                       self._act("Insert PDF…", call("insert_pdf"), "Ctrl+I", icon=SP.SP_FileIcon),
                       self._act("Rotate", call("rotate"), "Ctrl+R", icon=SP.SP_BrowserReload)],
-            "Edit": [self._act("Undo", call("undo"), "Ctrl+Z", icon=SP.SP_ArrowBack), self.a_edit],
+            "Edit": [self._act("Undo", call("undo"), "Ctrl+Z", icon=SP.SP_ArrowBack),
+                     self._act("Redo", call("redo"), "Ctrl+Y", icon=SP.SP_ArrowForward),
+                     self._act("Insert picture…", call("insert_picture")),
+                     self._act("Insert picture layer…", call("insert_picture", True)),
+                     self._act("Picture layers…", call("picture_layers")),
+                     self._act("Format paragraph / edit picture…", call("edit_selected_object"), "Ctrl+Shift+E"),
+                     self.a_edit],
             "View": [self._act("Zoom in", lambda: self._zoom(1.2), "Ctrl+="),
                      self._act("Zoom out", lambda: self._zoom(1 / 1.2), "Ctrl+-"),
                      self._act("Next tab", lambda: self.step_tab(1), "Ctrl+PgDown"),
@@ -7067,13 +7313,20 @@ class Main(DarkTitleBarMixin, QMainWindow):
             m.addMenu(menu)
             for a in lst:
                 menu.addAction(a)
-        for title in ("File", "Pages", "Edit"):
-            toolbar_actions = acts[title]
             if title == "File":
-                toolbar_actions = [acts[title][0], acts[title][1], acts[title][3]]
-            for a in toolbar_actions:
-                tb.addAction(a)
-            tb.addSeparator()
+                menu.addAction(combine_action)
+        for action in (acts["File"][0], combine_action, acts["File"][1], acts["File"][3]):
+            tb.addAction(action)
+        tb.addSeparator()
+        for action in (self.a_edit, acts["Edit"][2], acts["Edit"][0], acts["Edit"][1]):
+            tb.addAction(action)
+
+    def combine_dialog(self):
+        patterns = " ".join("*" + ext for ext in ALL_EXT)
+        paths, _ = QFileDialog.getOpenFileNames(self, "Combine PDFs and pictures", "",
+                                                f"PDFs and pictures ({patterns});;All files (*)")
+        if paths:
+            self.open_combined(sorted(paths, key=_natural_key))
 
     def _zoom(self, f):
         t = self.cur_tab()
@@ -7082,6 +7335,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
 
     def toggle_edit(self):
         on = self.a_edit.isChecked()
+        self.a_edit.setText("Done editing" if on else "Edit PDF")
         for i in range(self.tabs.count()):
             self.tabs.widget(i).set_edit(on)
 
@@ -7097,10 +7351,10 @@ class Main(DarkTitleBarMixin, QMainWindow):
             return QMessageBox.warning(self, "Print", "No printer is installed.")
         pages = pages if isinstance(pages, (list, tuple)) and pages else None   # (menu actions pass a bool)
         dlg = PrintDialog(self, t.doc, pages[0] if pages else t.cur, preset=pages,
-                          initial_preferences=self._print_dialog_preferences)
+                          initial_preferences=t.print_preferences)
         result = dlg.exec()
         # Preserve the most recent choices even if the print dialog was canceled.
-        self._print_dialog_preferences = dlg.preferences()
+        t.print_preferences = dlg.preferences()
         if result != QDialog.DialogCode.Accepted:
             return
         st = dlg.settings()
