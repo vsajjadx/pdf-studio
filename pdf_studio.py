@@ -294,7 +294,12 @@ def _app_exe():
 
 
 def _install_dir():
-    return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Programs", "PDF Studio")
+    local = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    running = os.path.dirname(os.path.abspath(sys.executable))
+    managed = os.path.join(local, "PDFStudioApp")
+    if getattr(sys, "frozen", False) and os.path.normcase(os.path.dirname(running)) == os.path.normcase(managed):
+        return running
+    return os.path.join(local, "Programs", "PDF Studio")
 
 
 def _registered_exe():
@@ -473,7 +478,7 @@ def uninstall_context_menu():
     for old in ("PDFStudioMerge", "PDFStudioEdit"):
         _reg_delete_tree(f"{_REG_ROOT}\\.pdf\\shell\\{old}")
     _reg_delete_tree(f"Software\\Classes\\{_APP_ID}")
-    _reg_delete_tree("Software\\PDFStudio")
+    _reg_delete_tree("Software\\PDFStudio\\Capabilities")
     try:
         k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software\\RegisteredApplications", 0, winreg.KEY_SET_VALUE)
         winreg.DeleteValue(k, "PDF Studio")
