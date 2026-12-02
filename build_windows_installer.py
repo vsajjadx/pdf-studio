@@ -8,7 +8,6 @@ from msilib import schema, sequence
 
 root, output, version = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), sys.argv[3]
 assert (root / "PDFStudio.exe").is_file()
-# The application processes command-line paths at import time.
 del sys.argv[1:]
 from pdf_studio import ALL_EXT
 family = uuid.UUID("ce72fb1a-4134-451d-955a-255b0596b069")
@@ -26,7 +25,7 @@ def add(table, *rows):
 for name in ("InstallUISequence", "InstallExecuteSequence", "AdminExecuteSequence", "AdminUISequence", "AdvtExecuteSequence"):
     rows = getattr(sequence, name)
     for action, condition, seq in rows:
-        if name == "AdminUISequence" and seq < 0:
+        if name in ("AdminUISequence", "InstallUISequence") and seq < 0:
             continue
         if action == "LaunchConditions":
             seq = 410
@@ -34,13 +33,13 @@ for name in ("InstallUISequence", "InstallExecuteSequence", "AdminExecuteSequenc
             seq = 1501
         add(name, (action, condition, seq))
 upgrade = "{" + str(family).upper() + "}"
-add("Property", ("UpgradeCode", upgrade), ("SecureCustomProperties", "OLDERFOUND;NEWERFOUND"),
-    ("REINSTALLMODE", "amus"), ("DefaultUIFont", "NormalFont"), ("MSIRESTARTMANAGERCONTROL", "DisableShutdown"))
+add("Property", ("UpgradeCode", upgrade), ("SecureCustomProperties", "OLDERFOUND;NEWERFOUND;PREVIOUSSTARTUP"),
+    ("REINSTALLMODE", "amus"), ("LIMITUI", "1"), ("ARPNOMODIFY", "1"))
 add("Upgrade", (upgrade, None, version, None, 1, None, "OLDERFOUND"),
     (upgrade, version, None, None, 2, None, "NEWERFOUND"))
 add("LaunchCondition", ("NOT NEWERFOUND", "A newer version of PDF Studio is already installed."))
 add("Directory", ("TARGETDIR", None, "SourceDir"), ("LocalAppDataFolder", "TARGETDIR", "."),
-    ("ProgramsDir", "LocalAppDataFolder", "Programs"), ("APPDIR", "ProgramsDir", "PDFSTU~1|PDF Studio"),
+    ("AppRoot", "LocalAppDataFolder", "PDFAPP~1|PDFStudioApp"), ("APPDIR", "AppRoot", version),
     ("ProgramMenuFolder", "TARGETDIR", "."))
 add("Feature", ("App", None, "PDF Studio", None, 1, 1, "APPDIR", 0))
 cab = m.CAB("payload.cab")
@@ -61,7 +60,7 @@ for path in sorted(root.rglob("*"), key=lambda p:p.relative_to(root).parts):
         add("Directory", (dirs[path], parent, name))
         continue
     fid = ident("F", rel)
-    comp = component("file/" + rel, parent, 256, fid)
+    comp = component("file/" + version + "/" + rel, parent, 256, fid)
     number, _ = cab.append(str(path), path.name, fid)
     add("File", (fid, comp, name, path.stat().st_size, None, None, 512, number))
     if rel == "PDFStudio.exe":
@@ -91,16 +90,16 @@ for key, name, value in registry:
     rid = ident("R",label)
     comp = component(label, "APPDIR",260,rid)
     add("Registry",(rid,1,key,name,value,comp))
-add("TextStyle", ("NormalFont", "Segoe UI", 9, None, None))
-dlg = m.Dialog(db,"Welcome",50,50,340,125,3,"PDF Studio Setup","Install","Install","Cancel")
-dlg.text("Text",15,15,310,55,3,"Install or update PDF Studio for this Windows account. Close PDF Studio, including its tray icon, before continuing.")
-dlg.pushbutton("Install",150,92,85,18,3,"Install / Update","Cancel").event("EndDialog","Return")
-dlg.pushbutton("Cancel",244,92,80,18,3,"Cancel","Install").event("EndDialog","Exit")
-add("InstallUISequence",("Welcome","NOT Installed AND NOT REMOVE",1100))
-for name, text in [("ExitDialog","Setup completed."),("FatalError","Setup could not complete."),("UserExit","Setup was cancelled.")]:
-    dlg = m.Dialog(db,name,50,50,300,95,3,"PDF Studio Setup","Close","Close","Close")
-    dlg.text("Message",12,12,270,30,3,text)
-    dlg.pushbutton("Close",210,60,78,18,3,"Close",None).event("EndDialog","Return")
+run_key = r"Software\Microsoft\Windows\CurrentVersion\Run"
+add("RegLocator", ("ExistingStartup", 1, run_key, "PDFStudio", 18))
+add("AppSearch", ("PREVIOUSSTARTUP", "ExistingStartup"))
+add("Component", ("Startup", guid("startup"), "APPDIR", 260, "PREVIOUSSTARTUP", "StartupValue"))
+add("FeatureComponents", ("App", "Startup"))
+add("Registry", ("StartupValue", 1, run_key, "PDFStudio", '"'+exe+'" --background', "Startup"))
+summary = db.GetSummaryInformation(3)
+summary.SetProperty(m.PID_WORDCOUNT, 10)
+summary.SetProperty(m.PID_PAGECOUNT, 500)
+summary.Persist()
 cab.commit(db)
 db.Commit()
 print(output, cab.index, "files")
