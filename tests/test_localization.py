@@ -4,7 +4,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import unittest
 
 from PyQt6.QtCore import Qt, QSettings
-from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QPushButton, QVBoxLayout
+from PyQt6.QtWidgets import QApplication, QGroupBox, QLineEdit
 
 import pdf_studio
 
@@ -13,7 +13,6 @@ class PersianLocalizationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
-        QApplication.setAttribute  # Keep the test independent of the executable entry point.
         QSettings("PDFStudio", "PDFStudio").setValue("ui/language", "en")
         pdf_studio.apply_theme(cls.app)
         cls.main = pdf_studio.Main()
@@ -47,7 +46,7 @@ class PersianLocalizationTests(unittest.TestCase):
         pdf_studio._pdfstudio_apply_locale(dialog, "fa")
         self.assertEqual(dialog.layoutDirection(), Qt.LayoutDirection.RightToLeft)
         self.assertEqual(dialog.windowTitle(), "کادر صفحه")
-        self.assertEqual(dialog.findChild(QLabel).text(), "کادر صفحه" if dialog.findChild(QLabel).text() == "کادر صفحه" else dialog.findChild(QLabel).text())
+        self.assertEqual(dialog.findChild(QGroupBox).title(), "اعمال روی")
         self.assertEqual(dialog.r_cur.text(), "این صفحه (صفحه ۳)")
         self.assertEqual(dialog.r_all.text(), "همه صفحه‌ها (۸)")
         self.assertEqual(dialog.r_rng.text(), "صفحه‌ها:")
