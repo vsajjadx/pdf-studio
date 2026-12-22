@@ -64,9 +64,12 @@ class PersianLocalizationTests(unittest.TestCase):
         dialog.close()
 
     def test_dynamic_page_counter_translation(self):
+        self.main._set_language("fa")
         self.assertEqual(pdf_studio._pdfstudio_translate("/ 28"), "/ ۲۸")
         self.assertEqual(pdf_studio._pdfstudio_translate("Page 2 / 28"), "صفحه ۲ از ۲۸")
-        self.assertEqual(pdf_studio._pdfstudio_translate("Sent 4 page(s) to Office Printer"), "۴ صفحه به Office Printer ارسال شد")
+        self.assertEqual(pdf_studio._pdfstudio_translate("Sent 4 page(s) to Office Printer"), "۴ صفحه ارسال شد: Office Printer")
+        self.main._set_language("en")
+        self.assertEqual(pdf_studio._pdfstudio_translate("/ 28"), "/ 28")
 
 
 if __name__ == "__main__":
