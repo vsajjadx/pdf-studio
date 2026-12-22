@@ -7143,6 +7143,9 @@ def _pdfstudio_translate(value, language=None):
     if file_count_match:
         verb = "ارسال شد" if file_count_match.group(1) == "Sent" else "ذخیره شد"
         return file_count_match.group(2).translate(digits) + " صفحه " + verb + ": " + file_count_match.group(3)
+    selected_pages_match = re.fullmatch(r"(\d+) selected page\(s\)", value)
+    if selected_pages_match:
+        return selected_pages_match.group(1).translate(digits) + " صفحه انتخاب‌شده"
     percent_match = re.fullmatch(r"(\d+)%", value)
     if percent_match:
         return percent_match.group(1).translate(digits) + "٪"
