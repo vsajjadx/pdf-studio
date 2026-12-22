@@ -6859,6 +6859,20 @@ class Tabs(QObject):
 _PERSIAN_UI = {
     "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
     "Language":"زبان", "Persian":"فارسی", "English":"انگلیسی",
+
+    "Format paragraph":"قالب‌بندی پاراگراف", "Edit picture":"ویرایش تصویر",
+    "Underline":"زیرخط‌دار", "Text box width":"عرض کادر متن",
+    "Paragraph alignment":"تراز پاراگراف",
+    "Auto":"خودکار", "Left":"چپ", "Centre":"وسط", "Right":"راست",
+    "Justify":"تراز دوطرفه",
+    "Insert continuation pages if the paragraph overflows":"در صورت سرریز پاراگراف، صفحه‌های ادامه درج شوند",
+    "Brightness":"روشنایی", "Contrast":"کنتراست", "Saturation":"اشباع رنگ",
+    "Crop left":"برش از چپ", "Crop right":"برش از راست",
+    "Crop top":"برش از بالا", "Crop bottom":"برش از پایین",
+    "Clockwise rotation":"چرخش ساعت‌گرد", "Flip horizontally":"برگرداندن افقی",
+    "Text cannot fit at this width and font size.":"متن با این عرض و اندازه قلم در صفحه جا نمی‌شود.",
+    "A paragraph exceeds 1000 pages. Split it into sections.":"پاراگراف از ۱۰۰۰ صفحه بیشتر شده است؛ آن را به چند بخش تقسیم کنید.",
+
     "Select two or more objects (Shift+click, or drag a box around them) first.":"ابتدا دو شیء یا بیشتر را انتخاب کنید (با Shift+کلیک یا کشیدن کادر انتخاب).",
     "Set the page rotation back to 0° to edit this page.":"برای ویرایش این صفحه، چرخش آن را به ۰ درجه برگردانید.",
     "Use Edit → Insert picture layer first.":"ابتدا از مسیر ویرایش ← درج لایه تصویر استفاده کنید.",
@@ -6897,7 +6911,7 @@ _PERSIAN_UI = {
 
     "Enter name:":"نام را وارد کنید:", "Enter text:":"متن را وارد کنید:",
     "Input":"ورودی", "Text":"متن", "Number":"عدد",
-    "Hue":"فام", "Saturation":"غلظت", "Value":"روشنایی",
+    "Hue":"فام", "Saturation":"اشباع رنگ", "Value":"روشنایی",
     "Red":"قرمز", "Green":"سبز", "Blue":"آبی", "Alpha channel":"کانال آلفا",
     "Basic colors":"رنگ‌های پایه", "Custom colors":"رنگ‌های دلخواه",
     "Add to Custom Colors":"افزودن به رنگ‌های دلخواه",
