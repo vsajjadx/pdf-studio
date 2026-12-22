@@ -7344,3 +7344,800 @@ def _pdfstudio_apply_locale(root, language):
                     if source_tip:
                         item.setToolTip(_pdfstudio_translate(source_tip, language) if rtl else source_tip)
 
+
+def _pdfstudio_choose_color(initial, parent=None, title="Select color"):
+    """Use Qt's own color dialog so its controls can follow the selected UI language."""
+    dialog = QColorDialog(initial, parent)
+    dialog.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog, True)
+    if title:
+        dialog.setWindowTitle(title)
+    if dialog.exec() == QDialog.DialogCode.Accepted:
+        return dialog.selectedColor()
+    return QColor()
+
+
+class _PdfStudioLocaleWatcher(QObject):
+    """Apply the active locale to dialogs and widgets created after startup."""
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.owner = owner
+        self._scheduled = False
+
+    def _refresh_all(self):
+        self._scheduled = False
+        for window in QApplication.topLevelWidgets():
+            try:
+                _pdfstudio_apply_locale(window, self.owner._language)
+            except RuntimeError:
+                # A transient dialog may be deleted while the event queue is drained.
+                continue
+
+    def _schedule_refresh(self):
+        if not self._scheduled:
+            self._scheduled = True
+            QTimer.singleShot(0, self._refresh_all)
+
+    def eventFilter(self, watched, event):
+        kind = event.type()
+        if isinstance(watched, QWidget):
+            if kind == QEvent.Type.ChildAdded:
+                self._schedule_refresh()
+            elif kind == QEvent.Type.Show and watched.isWindow():
+                self._schedule_refresh()
+        return False
+
+
+class Main(DarkTitleBarMixin, QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("AppWindow")
+        self.setWindowIcon(app_icon())
+        self.server = None
+        self._fitz_loader = None
+        self._pending_open_paths = None
+        self._settings = QSettings("PDFStudio", "PDFStudio")     # remembers window size/position between runs
+        self.resize(1200, 850)
+        g = self._settings.value("window/geometry")
+        if g is not None:
+            try:
+                self.restoreGeometry(g)
+            except Exception:
+                pass
+
+        self.tabs = Tabs()
+        self.tabs.tabCloseRequested.connect(self.close_tab)
+        self.tabs.currentChanged.connect(lambda _: self.update_status())
+        self.hint = EmptyState(self.open_dialog)
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self.hint)
+        self.stack.addWidget(self.tabs.pages)
+        central = QWidget()                                  # tab strip / toolbar / document area, top to bottom
+        self._central_lay = QVBoxLayout(central)
+        self._central_lay.setContentsMargins(0, 0, 0, 0)
+        self._central_lay.setSpacing(0)
+        self._central_lay.addWidget(self.tabs.bar)
+        self._central_lay.addWidget(self.stack, 1)
+        self.setCentralWidget(central)
+
+        # status bar: zoom + "Page x / n" at the bottom right
+        self.zoom_lbl = QLabel()
+        self.zoom_lbl.setObjectName("StatusPill")
+        self.statusBar().addPermanentWidget(self.zoom_lbl)
+        self.statusBar().setMinimumHeight(32)
+        # page counter in the middle of the status bar: "Page [ 3 ] / 8"; type a number + Enter to jump there
+        self.page_lbl = QWidget(self.statusBar())
+        self.page_lbl.setObjectName("PageBar")
+        _pl = QHBoxLayout(self.page_lbl)
+        _pl.setContentsMargins(10, 0, 10, 0)
+        _pl.setSpacing(8)
+        self.page_total = QLabel("/ 0")
+        self.page_total.setObjectName("PageText")
+        self.page_box = QLineEdit()
+        self.page_box.setObjectName("PageBox")
+        self.page_box.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.page_box.setFixedWidth(52)
+        self.page_box.setValidator(QIntValidator(1, 999999, self))
+        self.page_box.setToolTip("Type a page number and press Enter to go to that page")
+        self.page_box.returnPressed.connect(self.page_box_go)
+        self.page_box.installEventFilter(self)
+        _pl.addWidget(self.page_box)
+        _pl.addWidget(self.page_total)
+        self.statusBar().installEventFilter(self)
+        self.page_lbl.hide()
+
+        self._build_actions()
+        self._central_lay.insertWidget(1, self.toolbar)       # right under the tab strip
+        self.setAcceptDrops(True)
+        self.update_status()
+        self._init_language()
+
+    def _init_language(self):
+        global _PDFSTUDIO_LANGUAGE
+        self._language = self._settings.value("ui/language", "en")
+        if self._language not in ("fa", "en"):
+            self._language = "en"
+        _PDFSTUDIO_LANGUAGE = self._language
+        QApplication.setLayoutDirection(Qt.LayoutDirection.RightToLeft if self._language == "fa" else Qt.LayoutDirection.LeftToRight)
+        self._locale_watcher = _PdfStudioLocaleWatcher(self)
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self._locale_watcher)
+        self._refresh_localized_windows()
+
+    def _refresh_localized_windows(self):
+        for window in QApplication.topLevelWidgets():
+            _pdfstudio_apply_locale(window, self._language)
+
+    def _set_language(self, language):
+        global _PDFSTUDIO_LANGUAGE
+        self._language = "fa" if language == "fa" else "en"
+        _PDFSTUDIO_LANGUAGE = self._language
+        self._settings.setValue("ui/language", self._language)
+        QApplication.setLayoutDirection(Qt.LayoutDirection.RightToLeft if self._language == "fa" else Qt.LayoutDirection.LeftToRight)
+        self._refresh_localized_windows()
+        self._language_fa.setChecked(self._language == "fa")
+        self._language_en.setChecked(self._language == "en")
+
+    # ---------- tabs ----------
+    def cur_tab(self):
+        w = self.tabs.currentWidget()
+        return w if isinstance(w, DocTab) else None
+
+    @staticmethod
+    def _is_pdf_file(p):
+        """A .pdf name, or any file that starts with the PDF signature (Explorer 'Open with' can hand over
+        files whose name has no .pdf, e.g. downloads)."""
+        if p.lower().endswith(".pdf"):
+            return True
+        try:
+            with open(p, "rb") as f:
+                return f.read(1024).lstrip(b"\xef\xbb\xbf \r\n\t\x00").startswith(b"%PDF-")
+        except OSError:
+            return False
+
+    def open_paths_deferred(self, paths):
+        """Load the native PDF engine in the background, then open queued paths on the GUI thread.
+
+        Importing PyMuPDF pulls a 25 MB native MuPDF DLL and is noticeably slower on a cold Windows boot. Keeping
+        that work off the event loop lets Qt paint the window and keeps Explorer launches visibly responsive.
+        """
+        if fitz is not None:
+            self.open_paths(paths)
+            return
+        if self._pending_open_paths is None:
+            self._pending_open_paths = []
+        self._pending_open_paths.append(list(paths))
+        self.statusBar().showMessage(_pdfstudio_translate("Preparing PDF engine…" if paths and paths[0] == MERGE_TAG else "Opening PDF…"))
+        if self._fitz_loader is not None:
+            return
+        loader = _FitzLoader(self)
+        self._fitz_loader = loader
+        loader.ready.connect(self._on_fitz_ready)
+        loader.finished.connect(loader.deleteLater)
+        loader.start()
+
+    def _on_fitz_ready(self, module, error):
+        global fitz
+        self._fitz_loader = None
+        if error is not None or module is None:
+            self._pending_open_paths = None
+            QMessageBox.warning(self, "PDF Studio", f"Could not start the PDF engine:\n{error}")
+            return
+        fitz = module
+        batches = self._pending_open_paths or []
+        self._pending_open_paths = None
+        for batch in batches:
+            self.open_paths(batch)
+
+    def open_paths(self, paths):
+        """Open every PDF in `paths`. A path that cannot be opened is reported with its exact text instead of
+        being skipped silently, so a failing 'Open with' shows what Windows actually handed over."""
+        if fitz is None:
+            self.open_paths_deferred(paths)
+            return
+        if paths and paths[0] == MERGE_TAG:
+            self.open_combined(paths[1:])
+            return
+        problems = []
+        for p in paths:
+            if not os.path.exists(p):
+                problems.append(f"File not found:\n{p!r}")
+            elif not os.path.isfile(p) or not self._is_pdf_file(p):
+                problems.append(f"Not a PDF file:\n{p!r}")
+            else:
+                self.open_path(p)
+        if problems:
+            QMessageBox.warning(self, "PDF Studio", "\n\n".join(problems))
+
+    def open_combined(self, items):
+        """Explorer > Combine: build the merged PDF in memory and show it as an unsaved tab."""
+        items = [p for p in items if os.path.isfile(p)]
+        if not items:
+            return
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            d, skipped = combine_to_doc(items)
+        finally:
+            QApplication.restoreOverrideCursor()
+        if len(d) == 0:
+            QMessageBox.warning(self, "PDF Studio", "Nothing could be combined.")
+            return
+        tab = DocTab(self)
+        tab.load_doc(d, "Combined", _unique_target(os.path.dirname(items[0])))
+        tab.set_edit(self.a_edit.isChecked())
+        tab.changed.connect(lambda t=tab: self.on_tab_changed(t))
+        i = self.tabs.addTab(tab, "")
+        self.stack.setCurrentIndex(1)
+        self.tabs.setCurrentIndex(i)
+        self.on_tab_changed(tab)
+        if skipped:
+            QMessageBox.warning(self, "PDF Studio", "Skipped:\n" + "\n".join(skipped))
+
+    def open_path(self, p):
+        ap = os.path.normcase(os.path.abspath(p))
+        for i in range(self.tabs.count()):                  # already open -> just switch to it
+            t = self.tabs.widget(i)
+            if t.path and os.path.normcase(os.path.abspath(t.path)) == ap:
+                self.tabs.setCurrentIndex(i)
+                return
+        tab = DocTab(self)
+        if not tab.load(p):
+            tab.deleteLater()
+            return
+        tab.set_edit(self.a_edit.isChecked())
+        tab.changed.connect(lambda t=tab: self.on_tab_changed(t))
+        i = self.tabs.addTab(tab, "")                       # new tabs go to the end, in order
+        self.stack.setCurrentIndex(1)
+        self.tabs.setCurrentIndex(i)
+        self.on_tab_changed(tab)
+
+    def on_tab_changed(self, tab):
+        i = self.tabs.indexOf(tab)
+        if i < 0:
+            return
+        name = os.path.basename(tab.path) if tab.path else (tab.title or "Untitled")
+        self.tabs.setTabText(i, ("● " if tab.dirty else "") + name)
+        self.tabs.setTabToolTip(i, tab.path or name)
+        if tab is self.cur_tab():
+            self.update_status()
+
+    def place_page_bar(self):
+        """Keep the page counter centred in the status bar."""
+        sb = self.statusBar()
+        self.page_lbl.adjustSize()
+        w, h = self.page_lbl.sizeHint().width(), sb.height()
+        self.page_lbl.setGeometry((sb.width() - w) // 2, 0, w, h)
+        self.page_lbl.raise_()
+
+    def page_box_go(self):
+        t = self.cur_tab()
+        if not (t and t.doc):
+            return
+        txt = self.page_box.text().strip()
+        if txt.isdigit():
+            t.goto_page(max(1, min(int(txt), len(t.doc))) - 1)
+        t.thumbs.blockSignals(True)                          # keep the thumbnail highlight on the page we jumped to
+        t.thumbs.setCurrentRow(t.cur)
+        t.thumbs.blockSignals(False)
+        t.place_del_buttons()
+        self.page_box.setText(str(t.cur + 1))
+        self.page_box.clearFocus()
+        t.scroll.setFocus()
+
+    def eventFilter(self, obj, ev):
+        if obj is self.statusBar() and ev.type() in (QEvent.Type.Resize, QEvent.Type.Show):
+            if self.page_lbl.isVisible():
+                self.place_page_bar()
+        elif obj is self.page_box:
+            if ev.type() == QEvent.Type.FocusIn:
+                QTimer.singleShot(0, self.page_box.selectAll)
+            elif ev.type() == QEvent.Type.FocusOut:
+                t = self.cur_tab()
+                if t and t.doc:
+                    self.page_box.setText(str(t.cur + 1))
+            elif ev.type() == QEvent.Type.KeyPress and ev.key() == Qt.Key.Key_Escape:
+                self.page_box.clearFocus()
+                t = self.cur_tab()
+                if t:
+                    t.scroll.setFocus()
+                return True
+        return super().eventFilter(obj, ev)
+
+    def update_status(self):
+        t = self.cur_tab()
+        if t and t.doc:
+            if not self.page_box.hasFocus():                 # don't overwrite a number the user is typing
+                self.page_box.setText(str(t.cur + 1))
+            self.page_total.setText(_pdfstudio_translate(f"/ {len(t.doc)}"))
+            self.zoom_lbl.setText(_pdfstudio_translate(f"{round(t.zoom * 100)}%"))
+            self.page_lbl.show()
+            self.place_page_bar()
+            self.zoom_lbl.show()
+            name = os.path.basename(t.path) if t.path else "Untitled"
+            self.setWindowTitle(_pdfstudio_translate(f"{'*' if t.dirty else ''}{name} - PDF Studio"))
+        else:
+            self.page_box.clear()
+            self.zoom_lbl.setText("")
+            self.page_lbl.hide()
+            self.zoom_lbl.hide()
+            self.setWindowTitle("PDF Studio")
+
+    def maybe_save(self, tab):
+        if not tab.dirty:
+            return True
+        self.tabs.setCurrentWidget(tab)
+        r = QMessageBox.question(self, "PDF Studio",
+                                 f"Save changes to {os.path.basename(tab.path) if tab.path else 'this file'}?",
+                                 QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard |
+                                 QMessageBox.StandardButton.Cancel)
+        if r == QMessageBox.StandardButton.Cancel:
+            return False
+        if r == QMessageBox.StandardButton.Save:
+            return tab.save()
+        return True
+
+    @staticmethod
+    def _dispose_tab(t):
+        """Really let go of the file: closing the document releases the Windows file lock at once, so the PDF can be
+        deleted, moved or replaced as soon as its tab is closed (deleteLater alone leaves it open until garbage collection)."""
+        try:
+            t._commit_editor()
+        except Exception:
+            pass
+        d, t.doc = t.doc, None
+        t.imgs, t._objs, t.undo_stack = {}, {}, []
+        if d is not None:
+            try:
+                d.close()
+            except Exception:
+                pass
+        t.deleteLater()
+
+    def close_tab(self, i=None):
+        if i is None or isinstance(i, bool):
+            i = self.tabs.currentIndex()
+        if i < 0:
+            return
+        t = self.tabs.widget(i)
+        if not self.maybe_save(t):
+            return
+        self.tabs.removeTab(i)
+        self._dispose_tab(t)
+        if self.tabs.count() == 0:
+            self.stack.setCurrentIndex(0)
+        self.update_status()
+
+    def step_tab(self, d):
+        n = self.tabs.count()
+        if n:
+            self.tabs.setCurrentIndex((self.tabs.currentIndex() + d) % n)
+
+    # ---------- single instance ----------
+    def bring_to_front(self):
+        """Restore (if minimized) and put this window on top of every other window and give it focus, as
+        Acrobat does when you open another PDF. Windows only lets the foreground process take focus, so we
+        join the foreground thread's input queue and use the topmost toggle as a fallback."""
+        self.setWindowState((self.windowState() & ~Qt.WindowState.WindowMinimized) | Qt.WindowState.WindowActive)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        if sys.platform != "win32":
+            return
+        try:
+            from ctypes import wintypes
+            user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+            user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                            ctypes.c_int, ctypes.c_int, wintypes.UINT]
+            hwnd = int(self.winId())
+            if user32.IsIconic(hwnd):
+                user32.ShowWindow(hwnd, 9)                              # SW_RESTORE
+            this_thread = kernel32.GetCurrentThreadId()
+            fg = user32.GetForegroundWindow()
+            fg_thread = user32.GetWindowThreadProcessId(fg, None) if fg else 0
+            attached = bool(fg_thread and fg_thread != this_thread
+                            and user32.AttachThreadInput(this_thread, fg_thread, True))
+            try:
+                flags = 0x0001 | 0x0002 | 0x0040                         # NOSIZE | NOMOVE | SHOWWINDOW
+                user32.SetWindowPos(hwnd, wintypes.HWND(-1), 0, 0, 0, 0, flags)         # HWND_TOPMOST: above every window now
+                user32.SetWindowPos(hwnd, wintypes.HWND(-2), 0, 0, 0, 0, flags)         # HWND_NOTOPMOST: back to a normal window
+                user32.BringWindowToTop(hwnd)
+                user32.SetForegroundWindow(hwnd)
+                user32.SetFocus(hwnd)
+            finally:
+                if attached:
+                    user32.AttachThreadInput(this_thread, fg_thread, False)
+        except Exception:
+            pass
+
+    def attach_server(self, server):
+        self.server = server
+        server.newConnection.connect(self._on_connection)
+
+    def _on_connection(self):
+        sock = self.server.nextPendingConnection()
+        buf = bytearray()
+        finished = []
+        sock.readyRead.connect(lambda: buf.extend(bytes(sock.readAll())))
+
+        def done():
+            if finished:                                    # disconnected() and the state check can both fire
+                return
+            finished.append(True)
+            buf.extend(bytes(sock.readAll()))
+            paths = [l for l in buf.decode("utf-8", "ignore").splitlines() if l.strip()]
+            if paths == ["::noop::"]:
+                sock.deleteLater()
+                return
+            self.open_paths_deferred(paths)
+            self.bring_to_front()
+            sock.deleteLater()
+        sock.disconnected.connect(done)
+        if sock.state() == QLocalSocket.LocalSocketState.UnconnectedState:
+            QTimer.singleShot(0, done)                      # the sender was already gone: handle what it wrote
+
+    # ---------- UI ----------
+    def _act(self, text, slot, key=None, checkable=False, icon=None):
+        a = QAction(text, self)
+        a.triggered.connect(slot)
+        if key:
+            a.setShortcut(QKeySequence(key))
+        a.setCheckable(checkable)
+        if icon is not None:
+            source = icon if isinstance(icon, QIcon) else self.style().standardIcon(icon)
+            if not isinstance(icon, QIcon):
+                # Qt's Windows standard icons are often yellow/blue. Flatten them to the
+                # current text colour so the toolbar stays quiet and visually consistent.
+                pm = source.pixmap(QSize(24, 24))
+                image = pm.toImage().convertToFormat(QImage.Format.Format_ARGB32)
+                ink = QColor(T["TEXT"])
+                for y in range(image.height()):
+                    for x in range(image.width()):
+                        c = image.pixelColor(x, y)
+                        if c.alpha():
+                            lum = (0.299 * c.red()) + (0.587 * c.green()) + (0.114 * c.blue())
+                            shade = 0.48 + (0.52 * lum / 255.0)
+                            image.setPixelColor(x, y, QColor(int(ink.red() * shade), int(ink.green() * shade),
+                                                             int(ink.blue() * shade), c.alpha()))
+                source = QIcon(QPixmap.fromImage(image))
+            a.setIcon(source)
+        return a
+
+    def _tab_call(self, name, *args):
+        def run():
+            t = self.cur_tab()
+            if t:
+                getattr(t, name)(*args)
+        return run
+
+    def _build_actions(self):
+        m = self.menuBar()
+        tb = QToolBar("main")
+        tb.setMovable(False)
+        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        tb.setIconSize(QSize(18, 18))
+        tb.setToolTipDuration(2600)
+        self.toolbar = tb                                    # placed under the tab strip (see __init__)
+        call = self._tab_call
+        SP = QStyle.StandardPixmap
+
+        def stroke_icon(draw):
+            pm = QPixmap(64, 64)
+            pm.fill(Qt.GlobalColor.transparent)
+            p = QPainter(pm)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            pen = QPen(QColor(T["TEXT"]), 4.5)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            draw(p)
+            p.end()
+            return QIcon(pm)
+
+        print_icon = stroke_icon(lambda p: (
+            p.drawRoundedRect(QRectF(10, 24, 44, 24), 5, 5),
+            p.drawRect(QRectF(19, 10, 26, 20)),
+            p.drawRect(QRectF(19, 40, 26, 14)),
+            p.drawLine(QPointF(24, 46), QPointF(40, 46))))
+        combine_action = self._act("Combine…", self.combine_dialog)
+        self.a_edit = self._act("Edit PDF", self.toggle_edit, "Ctrl+E", True, SP.SP_FileDialogDetailedView)
+        # Close tab / Delete page(s) / Move up / Move down / Merge PDFs are no longer shown in the menus or the
+        # toolbar (tabs have their x, thumbnails have the trash button and drag-to-reorder). The keyboard
+        # shortcuts keep working through hidden window-level actions.
+        for _a in (self._act("Close tab", self.close_tab, "Ctrl+W"),
+                   self._act("Delete page(s)", call("delete_pages"), "Delete"),
+                   self._act("Move up", call("move", -1), "Alt+Up"),
+                   self._act("Move down", call("move", 1), "Alt+Down")):
+            self.addAction(_a)
+        acts = {
+            "File": [self._act("Open…", self.open_dialog, "Ctrl+O", icon=SP.SP_DialogOpenButton),
+                     self._act("Save", call("save"), "Ctrl+S", icon=SP.SP_DialogSaveButton),
+                     self._act("Save As…", call("save_as"), "Ctrl+Shift+S", icon=SP.SP_DialogSaveAllButton),
+                     self._act("Print…", self.print_doc, "Ctrl+P", icon=print_icon)],
+            "Pages": [self._act("Add blank page", call("add_blank"), "Ctrl+Shift+N", icon=SP.SP_FileDialogNewFolder),
+                      self._act("Insert PDF…", call("insert_pdf"), "Ctrl+I", icon=SP.SP_FileIcon),
+                      self._act("Rotate", call("rotate"), "Ctrl+R", icon=SP.SP_BrowserReload)],
+            "Edit": [self._act("Undo", call("undo"), "Ctrl+Z", icon=SP.SP_ArrowBack),
+                     self._act("Redo", call("redo"), "Ctrl+Y", icon=SP.SP_ArrowForward),
+                     self._act("Insert picture…", call("insert_picture")),
+                     self._act("Insert picture layer…", call("insert_picture", True)),
+                     self._act("Picture layers…", call("picture_layers")),
+                     self._act("Format paragraph / edit picture…", call("edit_selected_object"), "Ctrl+Shift+E"),
+                     self.a_edit],
+            "View": [self._act("Zoom in", lambda: self._zoom(1.2), "Ctrl+="),
+                     self._act("Zoom out", lambda: self._zoom(1 / 1.2), "Ctrl+-"),
+                     self._act("Next tab", lambda: self.step_tab(1), "Ctrl+PgDown"),
+                     self._act("Previous tab", lambda: self.step_tab(-1), "Ctrl+PgUp")],
+            "Tools": [self._act("Add right-click menu in Explorer", self.do_install),
+                      self._act("Remove right-click menu", self.do_uninstall)],
+        }
+        for title, lst in acts.items():
+            menu = QMenu(title, self)
+            m.addMenu(menu)
+            for a in lst:
+                menu.addAction(a)
+            if title == "File":
+                menu.addAction(combine_action)
+        for action in (acts["File"][0], combine_action, acts["File"][1], acts["File"][3]):
+            tb.addAction(action)
+        tb.addSeparator()
+        for action in (self.a_edit, acts["Edit"][2], acts["Edit"][0], acts["Edit"][1]):
+            tb.addAction(action)
+        language_menu = QMenu("Language", self)
+        m.addMenu(language_menu)
+        self._language_en = QAction("English", self)
+        self._language_fa = QAction("Persian", self)
+        for language_action in (self._language_en, self._language_fa):
+            language_action.setCheckable(True)
+            language_menu.addAction(language_action)
+        self._language_en.triggered.connect(lambda: self._set_language("en"))
+        self._language_fa.triggered.connect(lambda: self._set_language("fa"))
+        self._language_en.setChecked(self._settings.value("ui/language", "en") != "fa")
+        self._language_fa.setChecked(self._settings.value("ui/language", "en") == "fa")
+
+    def combine_dialog(self):
+        patterns = " ".join("*" + ext for ext in ALL_EXT)
+        paths, _ = QFileDialog.getOpenFileNames(self, "Combine PDFs and pictures", "",
+                                                f"PDFs and pictures ({patterns});;All files (*)")
+        if paths:
+            self.open_combined(sorted(paths, key=_natural_key))
+
+    def _zoom(self, f):
+        t = self.cur_tab()
+        if t:
+            t.set_zoom(t.zoom * f)
+
+    def toggle_edit(self):
+        on = self.a_edit.isChecked()
+        self.a_edit.setText("Done editing" if on else "Edit PDF")
+        for i in range(self.tabs.count()):
+            self.tabs.widget(i).set_edit(on)
+        self._refresh_localized_windows()
+
+    def open_dialog(self):
+        ps, _ = QFileDialog.getOpenFileNames(self, "Open PDF", "", "PDF (*.pdf)")
+        self.open_paths(ps)
+
+    def print_doc(self, pages=None):
+        t = self.cur_tab()
+        if not (t and t.doc):
+            return
+        if not QPrinterInfo.availablePrinterNames():
+            return QMessageBox.warning(self, "Print", "No printer is installed.")
+        pages = pages if isinstance(pages, (list, tuple)) and pages else None   # (menu actions pass a bool)
+        dlg = PrintDialog(self, t.doc, pages[0] if pages else t.cur, preset=pages,
+                          initial_preferences=t.print_preferences)
+        result = dlg.exec()
+        # Preserve the most recent choices even if the print dialog was canceled.
+        t.print_preferences = dlg.preferences()
+        if result != QDialog.DialogCode.Accepted:
+            return
+        st = dlg.settings()
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            ok = print_pdf(self, t.doc, st, os.path.basename(t.path) if t.path else "PDF Studio")
+        except Exception as e:
+            QApplication.restoreOverrideCursor()
+            return QMessageBox.warning(self, "Print failed", str(e))
+        QApplication.restoreOverrideCursor()
+        self.statusBar().showMessage(
+            _pdfstudio_translate(f"Sent {len(st['pages'])} page(s) to {st['printer']}" if ok else "Printing canceled"), 5000)
+        if st.get("warning"):
+            QMessageBox.information(self, "Print", st["warning"])
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        self.open_paths([u.toLocalFile() for u in e.mimeData().urls()])
+
+    def closeEvent(self, e):
+        for i in range(self.tabs.count()):
+            if not self.maybe_save(self.tabs.widget(i)):
+                return e.ignore()
+        self._settings.setValue("window/geometry", self.saveGeometry())
+        if self._tray is not None and not self._quitting and self._settings.value("background/keep", "1") != "0":
+            for i in reversed(range(self.tabs.count())):    # free the documents, keep the process (and Qt) loaded
+                t = self.tabs.widget(i)
+                self.tabs.removeTab(i)
+                self._dispose_tab(t)
+            self.stack.setCurrentIndex(0)
+            self.update_status()
+            self.hide()
+            e.ignore()                                      # the next PDF you open appears instantly
+            return
+        e.accept()
+
+    # ---------- stays loaded in the background so the next PDF opens instantly ----------
+    _tray, _quitting = None, False
+
+    def setup_tray(self):
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        tray = QSystemTrayIcon(app_icon(), self)
+        tray.setToolTip("PDF Studio")
+        m = QMenu()
+        m.addAction("Open PDF Studio", self.bring_to_front)
+        keep = m.addAction("Keep running in background (instant open)")
+        keep.setCheckable(True)
+        keep.setChecked(self._settings.value("background/keep", "1") != "0")
+        keep.toggled.connect(lambda on: self._settings.setValue("background/keep", "1" if on else "0"))
+        if sys.platform == "win32" and getattr(sys, "frozen", False):
+            auto = m.addAction("Start with Windows")
+            auto.setCheckable(True)
+            auto.setChecked(_autostart_enabled())
+            auto.toggled.connect(_set_autostart)
+        m.addSeparator()
+        m.addAction("Exit", self.quit_app)
+        tray.setContextMenu(m)
+        tray.activated.connect(lambda r: self.bring_to_front() if r in (QSystemTrayIcon.ActivationReason.Trigger,
+                                                                        QSystemTrayIcon.ActivationReason.DoubleClick) else None)
+        tray.show()
+        self._tray, self._tray_menu = tray, m
+
+    def quit_app(self):
+        self._quitting = True
+        if self.close():
+            QApplication.quit()
+        else:
+            self._quitting = False
+
+    # ---------- explorer menu ----------
+    def offer_install_on_first_run(self):
+        """The exe registers itself only through 'Add right-click menu in Explorer' / --install. A freshly
+        downloaded exe has done neither, so ask once (not again after 'No') instead of leaving the user with
+        no 'Open with' entry and no right-click menu."""
+        if sys.platform != "win32" or not getattr(sys, "frozen", False):
+            return
+        if _registered_exe() is not None or self._settings.value("install/declined") == "1":
+            return
+        answer = QMessageBox.question(
+            self, "PDF Studio",
+            "Add PDF Studio to Explorer?\n\nIt will appear in 'Open with' and in the right-click menu of PDFs, "
+            "and any older version is replaced.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.Yes)
+        if answer == QMessageBox.StandardButton.Yes:
+            self.do_install()
+        else:
+            self._settings.setValue("install/declined", "1")
+
+    def do_install(self):
+        try:
+            install_context_menu()
+            QMessageBox.information(self, "PDF Studio",
+                                    "Done. Select PDFs/images in Explorer → right-click → Combine (PDF Studio).\n"
+                                    "To make it the default PDF app: Settings > Apps > Default apps > PDF Studio.\n"
+                                    "(Windows 11: under 'Show more options' / Shift+F10)")
+        except Exception as e:
+            QMessageBox.warning(self, "Error", str(e))
+
+    def do_uninstall(self):
+        uninstall_context_menu()
+        QMessageBox.information(self, "PDF Studio", "Removed.")
+
+
+# ============================================================================
+#  SINGLE INSTANCE: a second launch hands its files to the running window (-> new tabs)
+# ============================================================================
+def _forward(paths):
+    if sys.platform == "win32":
+        try:
+            ctypes.windll.user32.AllowSetForegroundWindow(0xFFFFFFFF)   # ASFW_ANY: the running window may take focus
+        except Exception:
+            pass
+    sock = QLocalSocket()
+    sock.connectToServer(SERVER_NAME)
+    if not sock.waitForConnected(300):
+        return False
+    sock.write("\n".join(paths).encode("utf-8"))
+    sock.waitForBytesWritten(1500)
+    sock.disconnectFromServer()
+    if sock.state() != QLocalSocket.LocalSocketState.UnconnectedState:
+        sock.waitForDisconnected(500)
+    return True
+
+
+def acquire_instance(paths):
+    for _ in range(6):
+        if _forward(paths):
+            return "forwarded", None
+        srv = QLocalServer()
+        if srv.listen(SERVER_NAME):
+            return "server", srv
+        time.sleep(0.15)                                    # someone else is starting up right now
+    QLocalServer.removeServer(SERVER_NAME)                  # stale socket
+    srv = QLocalServer()
+    if srv.listen(SERVER_NAME):
+        return "server", srv
+    return "alone", None
+
+
+def _set_app_user_model_id():
+    """Windows picks the taskbar icon and groups taskbar buttons by AppUserModelID. Without our own id a
+    script run shows the Python icon in the taskbar; with it, PDF Studio gets its own icon and button."""
+    if sys.platform == "win32":
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
+        except Exception:
+            pass
+
+
+def _report_exception(exc_type, exc, tb):
+    """A windowed exe has no console, so an unexpected error would silently end or freeze the app. Show it."""
+    import traceback
+    text = "".join(traceback.format_exception(exc_type, exc, tb))
+    try:
+        QMessageBox.critical(None, "PDF Studio - unexpected error", text[-3000:])
+    except Exception:
+        _msg(text[-1500:])
+
+
+if __name__ == "__main__":
+    sys.excepthook = _report_exception
+    _set_app_user_model_id()
+    QApplication.setAttribute(Qt.ApplicationAttribute.AA_DontUseNativeDialogs, True)
+    app = QApplication(sys.argv)
+    app.setApplicationName("PDF Studio")
+    app.setWindowIcon(app_icon())
+    if len(sys.argv) > 1 and sys.argv[1] in ("--install", "--uninstall"):
+        (install_context_menu if sys.argv[1] == "--install" else uninstall_context_menu)()
+        if sys.argv[1] == "--install":
+            _msg(f"Installed (previous version removed):\n{_app_exe()}\n\nSettings > Default apps will open now: "
+                 "search 'PDF Studio' (or .pdf) and set it as default.", 0x40)
+            try:
+                os.startfile("ms-settings:defaultapps")
+            except OSError:
+                pass
+        else:
+            _msg("Removed.", 0x40)
+        sys.exit(0)
+    if len(sys.argv) > 2 and sys.argv[1] == "--export-icon":
+        save_ico(sys.argv[2])
+        sys.exit(0)
+    apply_theme(app)
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    paths = _open_after or [os.path.abspath(a) for a in args]
+    mode, server = acquire_instance(paths)
+    if mode == "forwarded":
+        sys.exit(0)
+    app.setQuitOnLastWindowClosed(False)                    # closing the window keeps the app loaded in the tray
+    background = "--background" in sys.argv
+    w = Main()
+    if server:
+        w.attach_server(server)
+    w.setup_tray()
+    app.commitDataRequest.connect(lambda *_: setattr(w, "_quitting", True))   # Windows logoff / shutdown must not be blocked
+    if w._tray is None:
+        app.setQuitOnLastWindowClosed(True)
+    if not background or paths:
+        w.show()
+    if paths:
+        # Let Qt paint the shell before importing MuPDF's native engine on a cold Windows boot.
+        QTimer.singleShot(60, lambda p=paths: w.open_paths_deferred(p))
+    import threading
+    QTimer.singleShot(4000, lambda: threading.Thread(target=_cleanup_old_page_exports, daemon=True).start())
+    QTimer.singleShot(2500, refresh_registration_if_stale)  # fix a dead exe path in the Explorer registration
+    if not paths and not background:                       # started on its own (not to open a file): offer to install
+        QTimer.singleShot(700, w.offer_install_on_first_run)
+    sys.exit(app.exec())
