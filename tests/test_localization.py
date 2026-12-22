@@ -4,7 +4,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import unittest
 
 from PyQt6.QtCore import Qt, QSettings
-from PyQt6.QtWidgets import QApplication, QGroupBox, QLineEdit
+from PyQt6.QtWidgets import QApplication, QFileDialog, QGroupBox, QLabel, QLineEdit, QPushButton
 
 import pdf_studio
 
@@ -12,6 +12,7 @@ import pdf_studio
 class PersianLocalizationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        QApplication.setAttribute(Qt.ApplicationAttribute.AA_DontUseNativeDialogs, True)
         cls.app = QApplication.instance() or QApplication([])
         QSettings("PDFStudio", "PDFStudio").setValue("ui/language", "en")
         pdf_studio.apply_theme(cls.app)
@@ -91,6 +92,23 @@ class PersianLocalizationTests(unittest.TestCase):
         dialog.close()
         doc.close()
 
+    def test_file_dialog_localization(self):
+        self.main._set_language("fa")
+        dialog = QFileDialog(self.main)
+        dialog.setWindowTitle("Open PDF")
+        dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
+        dialog.show()
+        self.app.processEvents()
+        self.assertEqual(dialog.windowTitle(), "باز کردن PDF")
+        labels = [widget.text() for widget in dialog.findChildren(QLabel)]
+        buttons = [widget.text() for widget in dialog.findChildren(QPushButton)]
+        self.assertIn("نام فایل:", labels)
+        self.assertIn("لغو", buttons)
+        self.assertNotIn("File name:", labels)
+        self.assertNotIn("Cancel", buttons)
+        dialog.close()
+        self.main._set_language("en")
+
     def test_dynamic_page_counter_translation(self):
         self.main._set_language("fa")
         self.assertEqual(pdf_studio._pdfstudio_translate("/ 28"), "/ ۲۸")
@@ -112,6 +130,9 @@ class PersianLocalizationTests(unittest.TestCase):
             "ارسال داده بسیار کمتر به چاپگر برای شروع سریع‌تر چاپ؛ کیفیت چاپ تغییر نمی‌کند و فقط بخش‌های دارای محتوا ارسال می‌شوند، نواحی خالی حذف و صفحه‌های خاکستری با عمق ۸ بیت فرستاده می‌شوند."
         )
         self.assertEqual(pdf_studio._pdfstudio_translate("Delete page 3  (Ctrl+Z to undo)"), "حذف صفحه ۳ (برای واگرد Ctrl+Z)")
+        self.assertEqual(pdf_studio._pdfstudio_translate("Save changes to report.pdf?"), "تغییرات «report.pdf» ذخیره شوند؟")
+        self.assertEqual(pdf_studio._pdfstudio_translate("Save changes to this file?"), "تغییرات این فایل ذخیره شوند؟")
+        self.assertEqual(pdf_studio._pdfstudio_translate("Windows refused to apply one or more printer settings, including the selected Tray 2"), "ویندوز از اعمال یک یا چند تنظیم چاپگر، از جمله مورد انتخاب‌شده، خودداری کرد: Tray 2")
         self.assertEqual(pdf_studio._pdfstudio_translate("Drag page 3 to a folder or the Desktop to export it. Select several pages to export them together."), "صفحه ۳ را برای خروجی به پوشه یا دسکتاپ بکشید. برای خروجی گروهی چند صفحه را انتخاب کنید.")
         self.main._set_language("en")
         self.assertEqual(pdf_studio._pdfstudio_translate("/ 28"), "/ 28")
