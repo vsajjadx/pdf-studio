@@ -6859,6 +6859,8 @@ class Tabs(QObject):
 _PERSIAN_UI = {
     "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
     "Language":"زبان", "Persian":"فارسی", "English":"انگلیسی",
+    "Sends much less data to the printer so the job starts printing sooner,\\nwith no change in print quality: only the part of each page that has\\ncontent is sent, blank areas are skipped and gray pages go as 8-bit gray.":"ارسال داده بسیار کمتر به چاپگر برای شروع سریع‌تر چاپ؛ کیفیت چاپ تغییر نمی‌کند و فقط بخش‌های دارای محتوا ارسال می‌شوند، نواحی خالی حذف و صفحه‌های خاکستری با عمق ۸ بیت فرستاده می‌شوند.",
+
     "Move":"انتقال", "Exit":"خروج",
     "Keep running in background (instant open)":"ادامه اجرا در پس‌زمینه (باز شدن فوری)",
     "Start with Windows":"اجرای خودکار با ویندوز",
@@ -7063,6 +7065,17 @@ def _pdfstudio_translate(value, language=None):
     if "PDFs and pictures" in value:
         value = value.replace("PDFs and pictures", "فایل‌های PDF و تصاویر")
     digits = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+    if value.isdigit():
+        return value.translate(digits)
+    delete_tip = re.fullmatch(r"Delete page (\d+)  \(Ctrl\+Z to undo\)", value)
+    if delete_tip:
+        return "حذف صفحه " + delete_tip.group(1).translate(digits) + " (برای واگرد Ctrl+Z)"
+    thumb_drag = re.fullmatch(r"Drag page (\d+) to a folder or the Desktop to export it\. Select several pages to export them together\.", value)
+    if thumb_drag:
+        return "صفحه " + thumb_drag.group(1).translate(digits) + " را برای خروجی به پوشه یا دسکتاپ بکشید. برای خروجی گروهی چند صفحه را انتخاب کنید."
+    page_drag = re.fullmatch(r"Drag page (\d+) to the Desktop to create a separate PDF; right-click to choose PDF or JPG\. Files remain available for 7 days\.", value)
+    if page_drag:
+        return "صفحه " + page_drag.group(1).translate(digits) + " را برای ساخت PDF جداگانه به دسکتاپ بکشید؛ برای انتخاب PDF یا JPG راست‌کلیک کنید. فایل‌ها تا ۷ روز در دسترس می‌مانند."
     file_count_match = re.fullmatch(r"(Sent|Saved) (\d+) page\(s\) to (.+)", value)
     if file_count_match:
         verb = "ارسال شد" if file_count_match.group(1) == "Sent" else "ذخیره شد"
@@ -7239,6 +7252,13 @@ def _pdfstudio_apply_locale(root, language):
                         source = current
                         item.setData(Qt.ItemDataRole.UserRole + 73, source)
                     item.setText(_pdfstudio_translate(source, language) if rtl else source)
+                    item_tip = item.toolTip()
+                    source_tip = item.data(Qt.ItemDataRole.UserRole + 74)
+                    if source_tip is None or item_tip != _pdfstudio_translate(source_tip, language):
+                        source_tip = item_tip
+                        item.setData(Qt.ItemDataRole.UserRole + 74, source_tip)
+                    if source_tip:
+                        item.setToolTip(_pdfstudio_translate(source_tip, language) if rtl else source_tip)
             if isinstance(obj, QTabWidget):
                 for i in range(obj.count()):
                     current = obj.tabText(i)
