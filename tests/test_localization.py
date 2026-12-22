@@ -5,7 +5,7 @@ import unittest
 
 from PyQt6.QtCore import Qt, QSettings
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QApplication, QColorDialog, QFileDialog, QGroupBox, QLabel, QLineEdit, QPushButton
+from PyQt6.QtWidgets import QApplication, QColorDialog, QFileDialog, QGroupBox, QLabel, QLineEdit, QPushButton, QTabWidget, QWidget
 
 import pdf_studio
 import pdfstudio_edit
@@ -27,6 +27,13 @@ class PersianLocalizationTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.main.close()
         cls.app.processEvents()
+
+    def test_document_names_are_not_translated(self):
+        tabs = QTabWidget()
+        tabs.addTab(QWidget(), "File")
+        pdf_studio._pdfstudio_apply_locale(tabs, "fa")
+        self.assertEqual(tabs.tabText(0), "File")
+        self.assertEqual(tabs.layoutDirection(), Qt.LayoutDirection.RightToLeft)
 
     def test_language_menu_and_rtl_toggle(self):
         self.main._set_language("fa")
