@@ -6859,6 +6859,16 @@ class Tabs(QObject):
 _PERSIAN_UI = {
     "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
     "Language":"زبان", "Persian":"فارسی", "English":"انگلیسی",
+    "Bold":"ضخیم", "Italic":"مورب", "Text colour":"رنگ متن",
+    "Outline colour":"رنگ خط دور", "Align lines ▾":"هم‌ترازی خطوط ▾",
+    "Choose a shape":"انتخاب شکل",
+    "Open this printer's own driver settings (paper source, quality, color…)":"باز کردن تنظیمات اختصاصی درایور این چاپگر (منبع کاغذ، کیفیت، رنگ…)",
+    "Requests the printer's Draft mode and 150 dpi output; the driver must support Draft mode.":"درخواست حالت پیش‌نویس چاپگر و خروجی ۱۵۰ نقطه در اینچ؛ درایور چاپگر باید از حالت پیش‌نویس پشتیبانی کند.",
+    "Percentage relative to \\"Fit\\" — changing it updates the preview immediately and selects Custom Scale.":"درصد نسبت به «متناسب با صفحه»؛ با تغییر آن پیش‌نمایش فوراً به‌روز و مقیاس دلخواه انتخاب می‌شود.",
+    "Align left (click again for the text's own alignment)":"چپ‌چین (برای بازگشت به چینش اصلی متن دوباره کلیک کنید)",
+    "Align centre (click again for the text's own alignment)":"وسط‌چین (برای بازگشت به چینش اصلی متن دوباره کلیک کنید)",
+    "Align right (click again for the text's own alignment)":"راست‌چین (برای بازگشت به چینش اصلی متن دوباره کلیک کنید)",
+
     "Sends much less data to the printer so the job starts printing sooner,\\nwith no change in print quality: only the part of each page that has\\ncontent is sent, blank areas are skipped and gray pages go as 8-bit gray.":"ارسال داده بسیار کمتر به چاپگر برای شروع سریع‌تر چاپ؛ کیفیت چاپ تغییر نمی‌کند و فقط بخش‌های دارای محتوا ارسال می‌شوند، نواحی خالی حذف و صفحه‌های خاکستری با عمق ۸ بیت فرستاده می‌شوند.",
 
     "Move":"انتقال", "Exit":"خروج",
