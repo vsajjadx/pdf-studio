@@ -4,7 +4,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import unittest
 
 from PyQt6.QtCore import Qt, QSettings
-from PyQt6.QtWidgets import QApplication, QFileDialog, QGroupBox, QLabel, QLineEdit, QPushButton
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import QApplication, QColorDialog, QFileDialog, QGroupBox, QLabel, QLineEdit, QPushButton
 
 import pdf_studio
 import pdfstudio_edit
@@ -130,6 +131,25 @@ class PersianLocalizationTests(unittest.TestCase):
 
         paragraph.close()
         picture.close()
+        self.main._set_language("en")
+
+    def test_color_dialog_localization(self):
+        self.main._set_language("fa")
+        dialog = QColorDialog(QColor(10, 20, 30), self.main)
+        dialog.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog, True)
+        dialog.setWindowTitle("Select color")
+        dialog.show()
+        self.app.processEvents()
+        self.assertEqual(dialog.windowTitle(), "انتخاب رنگ")
+        labels = [widget.text().replace("&", "") for widget in dialog.findChildren(QLabel)]
+        buttons = [widget.text().replace("&", "") for widget in dialog.findChildren(QPushButton)]
+        self.assertIn("قرمز:", labels)
+        self.assertIn("سبز:", labels)
+        self.assertIn("آبی:", labels)
+        self.assertIn("لغو", buttons)
+        self.assertNotIn("Red:", labels)
+        self.assertNotIn("Cancel", buttons)
+        dialog.close()
         self.main._set_language("en")
 
     def test_file_dialog_localization(self):
