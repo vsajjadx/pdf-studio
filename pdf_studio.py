@@ -7121,10 +7121,10 @@ def _pdfstudio_apply_locale(root, language):
             tip = obj.toolTip()
             if tip:
                 src_tip = obj.property("_pdfstudio_source_tip")
-                if src_tip is None or tip != _pdfstudio_translate(src_tip):
+                if src_tip is None or tip != _pdfstudio_translate(src_tip, language):
                     src_tip = tip
                     obj.setProperty("_pdfstudio_source_tip", src_tip)
-                obj.setToolTip(_pdfstudio_translate(src_tip) if rtl else src_tip)
+                obj.setToolTip(_pdfstudio_translate(src_tip, language) if rtl else src_tip)
         elif isinstance(obj, QWidget):
             if isinstance(obj, (QPlainTextEdit,)):
                 continue
@@ -7173,10 +7173,10 @@ def _pdfstudio_apply_locale(root, language):
             tip = obj.toolTip()
             if tip:
                 src_tip = obj.property("_pdfstudio_source_tip")
-                if src_tip is None or tip != _pdfstudio_translate(src_tip):
+                if src_tip is None or tip != _pdfstudio_translate(src_tip, language):
                     src_tip = tip
                     obj.setProperty("_pdfstudio_source_tip", src_tip)
-                obj.setToolTip(_pdfstudio_translate(src_tip) if rtl else src_tip)
+                obj.setToolTip(_pdfstudio_translate(src_tip, language) if rtl else src_tip)
             if isinstance(obj, QComboBox):
                 for i in range(obj.count()):
                     current = obj.itemText(i)
