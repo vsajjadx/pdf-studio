@@ -6858,6 +6858,55 @@ class Tabs(QObject):
 # ============================================================================
 _PERSIAN_UI = {
     "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
+    "Language":"زبان", "Persian":"فارسی", "English":"انگلیسی",
+    "Open":"باز کردن", "Save":"ذخیره", "Look in:":"نشانی:",
+    "File name:":"نام فایل:", "Files of type:":"نوع فایل:", "File type:":"نوع فایل:",
+    "All files (*)":"همه فایل‌ها (*)", "Directory:":"پوشه:", "Folder:":"پوشه:",
+    "Create New Folder":"ایجاد پوشه جدید", "New Folder":"پوشه جدید",
+    "Name":"نام", "Date Modified":"تاریخ ویرایش", "Date modified":"تاریخ ویرایش",
+    "Type":"نوع", "Size":"اندازه", "Home":"خانه", "Computer":"رایانه",
+    "Recent":"اخیر", "Recent Files":"فایل‌های اخیر", "This PC":"این رایانه",
+    "Network":"شبکه", "Desktop":"میزکار", "Documents":"اسناد", "Downloads":"دریافت‌ها",
+    "Pictures":"تصاویر", "Close":"بستن", "Yes":"بله", "No":"خیر",
+    "Discard":"نادیده گرفتن تغییرات", "Save changes":"ذخیره تغییرات",
+    "Save changes?":"تغییرات ذخیره شوند؟", "Apply to":"اعمال روی",
+    "This page":"این صفحه", "All pages":"همه صفحه‌ها", "Ctrl + O":"Ctrl + O",
+    "/ 0":"/ ۰", "Line":"خط", "Fill":"رنگ زمینه", "Shapes":"شکل‌ها", "Text":"متن",
+    "Colour":"رنگ", "Colour…":"رنگ…", "Thickness":"ضخامت",
+    "Copies:":"تعداد نسخه:", "Orientation:":"جهت صفحه:", "Source:":"منبع:",
+    "Type:":"نوع:", "Size:":"اندازه:", "Font size":"اندازه قلم",
+    "SAVE TONER":"صرفه‌جویی در تونر", "COMPRESS":"فشرده‌سازی", "GRAY SCALE":"سیاه‌وسفید",
+    "RIGHT":"راست", "UP":"بالا", "Reset view":"بازنشانی نما",
+    "Open this printer's own driver settings ":"باز کردن تنظیمات اختصاصی درایور این چاپگر ",
+    "Print in grayscale (black and white); also changes the preview.":"چاپ سیاه‌وسفید؛ پیش‌نمایش نیز تغییر می‌کند.",
+    "Remember zoom, move and rotation independently for each PDF page.":"ذخیره جداگانه بزرگ‌نمایی، جابه‌جایی و چرخش برای هر صفحه PDF.",
+    "Zoom, move and rotation affect every page in this print job.":"بزرگ‌نمایی، جابه‌جایی و چرخش روی تمام صفحه‌های این کار چاپ اعمال می‌شود.",
+    "Select the PDF page whose preview adjustment you are editing.":"صفحه PDF را برای ویرایش تنظیمات پیش‌نمایش انتخاب کنید.",
+    "Copy the adjustment from one source page to every other page or a custom page list.":"کپی تنظیمات از یک صفحه مبدأ به تمام صفحه‌ها یا فهرست دلخواه.",
+    "Copy from the source page to that page and every second printed page after it.":"کپی از صفحه مبدأ روی آن صفحه و سپس یک‌درمیان صفحه‌های چاپی.",
+    "Copy from the source page to the page numbers entered here.":"کپی از صفحه مبدأ روی شماره صفحه‌های واردشده.",
+    "Both sides of the sheet. Needs a printer with automatic duplex.":"هر دو روی کاغذ؛ نیازمند چاپگر با چاپ دوروی خودکار.",
+    "Turn the sheet over on its left / right edge.":"برگرداندن کاغذ از لبه چپ / راست.",
+    "Turn the sheet over on its top / bottom edge.":"برگرداندن کاغذ از لبه بالا / پایین.",
+    "Enter PDF page numbers or ranges, for example: 1, 3, 5-8.":"شماره یا بازه صفحه‌های PDF را وارد کنید؛ برای نمونه: ۱، ۳، ۵-۸.",
+    "e.g. 1-3, 5, 8-":"مثلاً ۱-۳، ۵، ۸-", "e.g. 1, 3, 5-8":"مثلاً ۱، ۳، ۵-۸",
+    "for example 1-3, 5, 8-":"برای نمونه ۱-۳، ۵، ۸-",
+    "Rotate image left 90°":"چرخاندن تصویر ۹۰ درجه به چپ",
+    "Rotate image right 90°":"چرخاندن تصویر ۹۰ درجه به راست",
+    "Font of the selected text (blank = the text's own font)":"قلم متن انتخاب‌شده (خالی = قلم اصلی متن)",
+    "Space between the lines, as a multiple of the font size":"فاصله خطوط بر اساس اندازه قلم",
+    "Requests the printer's Draft mode and 150 dpi output; ":"درخواست حالت پیش‌نویس چاپگر و خروجی ۱۵۰ نقطه در اینچ؛ ",
+    "Could not open this printer's settings window.":"پنجره تنظیمات چاپگر باز نشد.",
+    "Could not start the printer.":"چاپگر راه‌اندازی نشد.",
+    "No printer is installed.":"هیچ چاپگری نصب نشده است.",
+    "Nothing could be combined.":"هیچ فایلی برای ترکیب وجود ندارد.",
+    "Invalid page range":"محدوده صفحه نامعتبر است",
+    "Can't delete every page.":"نمی‌توان همه صفحه‌ها را حذف کرد.",
+    "Done editing":"پایان ویرایش", "Edit PDF":"ویرایش PDF",
+    "Visible picture layers":"لایه‌های تصویر قابل مشاهده", "Picture layers":"لایه‌های تصویر",
+    "Edit object":"ویرایش شیء", "Insert picture":"درج تصویر",
+    "Picture layers…":"لایه‌های تصویر…", "Page border":"کادر صفحه",
+
     "Page":"صفحه", "Page x / n":"صفحه x از n", "Auto portrait/landscape":"عمودی/افقی خودکار",
     "Add PDF Studio to Explorer?\n\nIt will appear in 'Open with' and in the right-click menu of PDFs, and any older version is replaced.":"PDF Studio به اکسپلورر اضافه شود؟\n\nدر منوی «باز کردن با» و منوی راست‌کلیک فایل‌های PDF نمایش داده می‌شود و نسخه قدیمی جایگزین خواهد شد.",
     "Done. Select PDFs/images in Explorer → right-click → Combine (PDF Studio).\nTo make it the default PDF app: Settings > Apps > Default apps > PDF Studio.\n(Windows 11: under 'Show more options' / Shift+F10)":"انجام شد. فایل‌های PDF یا تصویر را در اکسپلورر انتخاب کنید، راست‌کلیک کنید و «ترکیب (PDF Studio)» را بزنید.\nبرای برنامه پیش‌فرض PDF: تنظیمات > برنامه‌ها > برنامه‌های پیش‌فرض > PDF Studio.\n(در ویندوز ۱۱: گزینه «نمایش گزینه‌های بیشتر» یا Shift+F10)",
@@ -6988,10 +7037,36 @@ def _pdfstudio_translate(value):
     for source, target in _PERSIAN_PREFIXES:
         if value.startswith(source):
             return target + value[len(source):]
+    digits = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
     page_match = re.fullmatch(r"Page (\d+) / (\d+)", value)
     if page_match:
-        digits = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
         return f"صفحه {page_match.group(1).translate(digits)} از {page_match.group(2).translate(digits)}"
+    total_match = re.fullmatch(r"/ (\d+)", value)
+    if total_match:
+        return "/ " + total_match.group(1).translate(digits)
+    current_match = re.fullmatch(r"Current page \((\d+)\)", value)
+    if current_match:
+        return "صفحه جاری (" + current_match.group(1).translate(digits) + ")"
+    all_match = re.fullmatch(r"All pages \((\d+)\)", value)
+    if all_match:
+        return "همه صفحه‌ها (" + all_match.group(1).translate(digits) + ")"
+    this_match = re.fullmatch(r"This page \(page (\d+)\)", value)
+    if this_match:
+        return "این صفحه (صفحه " + this_match.group(1).translate(digits) + ")"
+    delete_match = re.fullmatch(r"Delete page (\d+)  \(Ctrl\+Z to undo\)", value)
+    if delete_match:
+        return "حذف صفحه " + delete_match.group(1).translate(digits) + " (برای واگرد Ctrl+Z)"
+    if value.startswith("Sent ") and " page(s) to " in value:
+        left, right = value[5:].split(" page(s) to ", 1)
+        return left.translate(digits) + " صفحه به " + right + " ارسال شد"
+    if value == "Printing canceled":
+        return "چاپ لغو شد"
+    if value == "Preparing PDF engine…":
+        return "در حال آماده‌سازی موتور PDF…"
+    if value == "Opening PDF…":
+        return "در حال باز کردن PDF…"
+    if value.endswith(" - PDF Studio"):
+        return value[:-len(" - PDF Studio")] + " - PDF Studio"
     return value
 
 def _pdfstudio_apply_locale(root, language):
@@ -7051,7 +7126,9 @@ def _pdfstudio_apply_locale(root, language):
                     obj.setProperty("_pdfstudio_source_window_title", source)
                 if source:
                     obj.setWindowTitle(_pdfstudio_translate(source) if rtl else source)
-            if hasattr(obj, "text") and callable(obj.text) and hasattr(obj, "setText"):
+            # Translate presentation widgets only. Never rewrite editable contents:
+            # QLineEdit can contain file paths, page ranges, printer values, or text being edited.
+            if isinstance(obj, (QLabel, QPushButton, QToolButton, QCheckBox, QRadioButton)):
                 try:
                     current = obj.text()
                     source = obj.property("_pdfstudio_source_text")
