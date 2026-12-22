@@ -3175,13 +3175,24 @@ class PrintDialog(DarkTitleBarMixin, QDialog):
             self.lbl_pv.set_frame(None)
 
         rng = f"{sheet[0] + 1}" + (f"–{sheet[-1] + 1}" if len(sheet) > 1 else "")
-        info = f"Sheet {self.pv + 1} / {len(grp)}  •  page(s) {rng}\n{paper_label} {'landscape' if ls else 'portrait'}"
-        if duplex != "none":
-            info += f"\nsheet {self.pv // 2 + 1}, {'front' if self.pv % 2 == 0 else 'back'}"
-        if self._adjust_scope() == "page" and focus_page is not None:
-            info += f"\nadjusting page {focus_page + 1}"
-        elif self._adjust_scope() == "selected" and focus_page is not None:
-            info += f"\ncopying page {focus_page + 1} to {self._adjust_target_summary()}"
+        if _PDFSTUDIO_LANGUAGE == "fa":
+            digits = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+            paper_fa = paper_label.translate(digits)
+            info = f"برگ {self.pv + 1} از {len(grp)}  •  صفحه‌ها {rng.translate(digits)}\n{paper_fa} {'افقی' if ls else 'عمودی'}"
+            if duplex != "none":
+                info += f"\nبرگ {self.pv // 2 + 1}، {'روی جلو' if self.pv % 2 == 0 else 'روی پشت'}".translate(digits)
+            if self._adjust_scope() == "page" and focus_page is not None:
+                info += f"\nتنظیم صفحه {focus_page + 1}".translate(digits)
+            elif self._adjust_scope() == "selected" and focus_page is not None:
+                info += f"\nکپی صفحه {focus_page + 1} به {_pdfstudio_translate(self._adjust_target_summary())}".translate(digits)
+        else:
+            info = f"Sheet {self.pv + 1} / {len(grp)}  •  page(s) {rng}\n{paper_label} {'landscape' if ls else 'portrait'}"
+            if duplex != "none":
+                info += f"\nsheet {self.pv // 2 + 1}, {'front' if self.pv % 2 == 0 else 'back'}"
+            if self._adjust_scope() == "page" and focus_page is not None:
+                info += f"\nadjusting page {focus_page + 1}"
+            elif self._adjust_scope() == "selected" and focus_page is not None:
+                info += f"\ncopying page {focus_page + 1} to {self._adjust_target_summary()}"
         self.lbl_info.setText(info)
 
 
@@ -6859,6 +6870,8 @@ class Tabs(QObject):
 _PERSIAN_UI = {
     "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
     "Language":"زبان", "Persian":"فارسی", "English":"انگلیسی",
+    "every other page":"یک‌درمیان", "no valid pages":"صفحه معتبری انتخاب نشده",
+
 
     "Format paragraph":"قالب‌بندی پاراگراف", "Edit picture":"ویرایش تصویر",
     "Underline":"زیرخط‌دار", "Text box width":"عرض کادر متن",
