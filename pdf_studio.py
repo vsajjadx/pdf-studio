@@ -7162,6 +7162,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
 
     def _init_language(self):
         self._language = self._settings.value("ui/language", "en")
+        QApplication.setLayoutDirection(Qt.LayoutDirection.RightToLeft if self._language == "fa" else Qt.LayoutDirection.LeftToRight)
         self._language_timer = QTimer(self)
         self._language_timer.setInterval(350)
         self._language_timer.timeout.connect(self._refresh_localized_windows)
