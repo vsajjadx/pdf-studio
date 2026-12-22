@@ -4107,7 +4107,7 @@ class EditPanel(QFrame):
     # ---- shapes ----
     def choose_shape(self, kind, label):
         self._kind = kind
-        self.b_shape.setText(_pdfstudio_translate(label) if getattr(self.main, "_language", "en") == "fa" else label)
+        self.b_shape.setText(_pdfstudio_translate(label))
         self.b_shape.setIcon(_shape_icon(kind, T["TEXT"]))
         if self.b_shape.isChecked():
             self.tool_changed.emit(kind)
@@ -7033,12 +7033,17 @@ _PERSIAN_UI = {
     "Source:":"منبع:", "Type:":"نوع:", "Quality:":"کیفیت:", "Pages":"صفحه‌ها",
     "File not found:":"فایل پیدا نشد:", "No valid pages":"صفحه معتبری وجود ندارد",
 }
+_PDFSTUDIO_LANGUAGE = "en"
+
+
 _PERSIAN_PREFIXES = (
     ("Sent ", "ارسال شد: "), ("Saved ", "ذخیره شد: "), ("Could not start the PDF engine:", "موتور PDF راه‌اندازی نشد:"),
     ("Skipped:", "موارد ردشده:"), ("File not found:", "فایل پیدا نشد:"), ("Not a PDF:", "فایل PDF نیست:"),
 )
-def _pdfstudio_translate(value):
+def _pdfstudio_translate(value, language=None):
     if not isinstance(value, str):
+        return value
+    if (language or _PDFSTUDIO_LANGUAGE) != "fa":
         return value
     if value in _PERSIAN_UI:
         return _PERSIAN_UI[value]
@@ -7109,10 +7114,10 @@ def _pdfstudio_apply_locale(root, language):
         if isinstance(obj, QAction):
             current = obj.text()
             source = obj.property("_pdfstudio_source_text")
-            if source is None or current != _pdfstudio_translate(source):
+            if source is None or current != _pdfstudio_translate(source, language):
                 source = current
                 obj.setProperty("_pdfstudio_source_text", source)
-            obj.setText(_pdfstudio_translate(source) if rtl else source)
+            obj.setText(_pdfstudio_translate(source, language) if rtl else source)
             tip = obj.toolTip()
             if tip:
                 src_tip = obj.property("_pdfstudio_source_tip")
@@ -7126,45 +7131,45 @@ def _pdfstudio_apply_locale(root, language):
             if isinstance(obj, QMenu):
                 current = obj.title()
                 source = obj.property("_pdfstudio_source_title")
-                if source is None or current != _pdfstudio_translate(source):
+                if source is None or current != _pdfstudio_translate(source, language):
                     source = current
                     obj.setProperty("_pdfstudio_source_title", source)
-                obj.setTitle(_pdfstudio_translate(source) if rtl else source)
+                obj.setTitle(_pdfstudio_translate(source, language) if rtl else source)
             if isinstance(obj, QGroupBox):
                 current = obj.title()
                 source = obj.property("_pdfstudio_source_title")
-                if source is None or current != _pdfstudio_translate(source):
+                if source is None or current != _pdfstudio_translate(source, language):
                     source = current
                     obj.setProperty("_pdfstudio_source_title", source)
-                obj.setTitle(_pdfstudio_translate(source) if rtl else source)
+                obj.setTitle(_pdfstudio_translate(source, language) if rtl else source)
             if obj.isWindow():
                 current = obj.windowTitle()
                 source = obj.property("_pdfstudio_source_window_title")
-                if source is None or current != _pdfstudio_translate(source):
+                if source is None or current != _pdfstudio_translate(source, language):
                     source = current
                     obj.setProperty("_pdfstudio_source_window_title", source)
                 if source:
-                    obj.setWindowTitle(_pdfstudio_translate(source) if rtl else source)
+                    obj.setWindowTitle(_pdfstudio_translate(source, language) if rtl else source)
             # Translate presentation widgets only. Never rewrite editable contents:
             # QLineEdit can contain file paths, page ranges, printer values, or text being edited.
             if isinstance(obj, (QLabel, QPushButton, QToolButton, QCheckBox, QRadioButton)):
                 try:
                     current = obj.text()
                     source = obj.property("_pdfstudio_source_text")
-                    if source is None or current != _pdfstudio_translate(source):
+                    if source is None or current != _pdfstudio_translate(source, language):
                         source = current
                         obj.setProperty("_pdfstudio_source_text", source)
-                    obj.setText(_pdfstudio_translate(source) if rtl else source)
+                    obj.setText(_pdfstudio_translate(source, language) if rtl else source)
                 except (TypeError, RuntimeError):
                     pass
             if isinstance(obj, QLineEdit):
                 current = obj.placeholderText()
                 source = obj.property("_pdfstudio_source_placeholder")
-                if source is None or current != _pdfstudio_translate(source):
+                if source is None or current != _pdfstudio_translate(source, language):
                     source = current
                     obj.setProperty("_pdfstudio_source_placeholder", source)
                 if source:
-                    obj.setPlaceholderText(_pdfstudio_translate(source) if rtl else source)
+                    obj.setPlaceholderText(_pdfstudio_translate(source, language) if rtl else source)
             tip = obj.toolTip()
             if tip:
                 src_tip = obj.property("_pdfstudio_source_tip")
@@ -7176,27 +7181,27 @@ def _pdfstudio_apply_locale(root, language):
                 for i in range(obj.count()):
                     current = obj.itemText(i)
                     source = obj.itemData(i, Qt.ItemDataRole.UserRole + 73)
-                    if source is None or current != _pdfstudio_translate(source):
+                    if source is None or current != _pdfstudio_translate(source, language):
                         source = current
                         obj.setItemData(i, source, Qt.ItemDataRole.UserRole + 73)
-                    obj.setItemText(i, _pdfstudio_translate(source) if rtl else source)
+                    obj.setItemText(i, _pdfstudio_translate(source, language) if rtl else source)
             if isinstance(obj, QListWidget):
                 for i in range(obj.count()):
                     item = obj.item(i)
                     current = item.text()
                     source = item.data(Qt.ItemDataRole.UserRole + 73)
-                    if source is None or current != _pdfstudio_translate(source):
+                    if source is None or current != _pdfstudio_translate(source, language):
                         source = current
                         item.setData(Qt.ItemDataRole.UserRole + 73, source)
-                    item.setText(_pdfstudio_translate(source) if rtl else source)
+                    item.setText(_pdfstudio_translate(source, language) if rtl else source)
             if isinstance(obj, QTabWidget):
                 for i in range(obj.count()):
                     current = obj.tabText(i)
                     source = obj.tabBar().tabData(i, Qt.ItemDataRole.UserRole + 73)
-                    if source is None or current != _pdfstudio_translate(source):
+                    if source is None or current != _pdfstudio_translate(source, language):
                         source = current
                         obj.tabBar().setTabData(i, Qt.ItemDataRole.UserRole + 73, source)
-                    obj.setTabText(i, _pdfstudio_translate(source) if rtl else source)
+                    obj.setTabText(i, _pdfstudio_translate(source, language) if rtl else source)
 
 
 class _PdfStudioLocaleWatcher(QObject):
@@ -7290,9 +7295,11 @@ class Main(DarkTitleBarMixin, QMainWindow):
         self._init_language()
 
     def _init_language(self):
+        global _PDFSTUDIO_LANGUAGE
         self._language = self._settings.value("ui/language", "en")
         if self._language not in ("fa", "en"):
             self._language = "en"
+        _PDFSTUDIO_LANGUAGE = self._language
         QApplication.setLayoutDirection(Qt.LayoutDirection.RightToLeft if self._language == "fa" else Qt.LayoutDirection.LeftToRight)
         self._locale_watcher = _PdfStudioLocaleWatcher(self)
         app = QApplication.instance()
@@ -7305,7 +7312,9 @@ class Main(DarkTitleBarMixin, QMainWindow):
             _pdfstudio_apply_locale(window, self._language)
 
     def _set_language(self, language):
+        global _PDFSTUDIO_LANGUAGE
         self._language = "fa" if language == "fa" else "en"
+        _PDFSTUDIO_LANGUAGE = self._language
         self._settings.setValue("ui/language", self._language)
         QApplication.setLayoutDirection(Qt.LayoutDirection.RightToLeft if self._language == "fa" else Qt.LayoutDirection.LeftToRight)
         self._refresh_localized_windows()
