@@ -24,8 +24,9 @@ A fast PDF reader and editor for Windows, built with PyQt6 and PyMuPDF. It looks
 pip install -r requirements.txt
 python pdf_studio.py [file.pdf ...]
 python pdf_studio.py --light        # light theme
-# Choose the interface language from Language → Persian / English.
 ```
+
+Choose the interface language from **Language → Persian / English** in the application menu.
 
 Add the Explorer right-click menu with `python pdf_studio.py --install` (remove it with `--uninstall`), then pick PDF Studio under Settings → Apps → Default apps if you want it as your default PDF app.
 
