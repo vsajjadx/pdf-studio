@@ -7274,24 +7274,29 @@ class _PdfStudioLocaleWatcher(QObject):
     def __init__(self, owner):
         super().__init__(owner)
         self.owner = owner
+        self._scheduled = False
 
-    def _apply(self, widget):
-        try:
-            if widget is None:
-                return
-            root = widget.window()
-            _pdfstudio_apply_locale(root, self.owner._language)
-        except RuntimeError:
-            # A transient dialog may be deleted before the queued callback runs.
-            return
+    def _refresh_all(self):
+        self._scheduled = False
+        for window in QApplication.topLevelWidgets():
+            try:
+                _pdfstudio_apply_locale(window, self.owner._language)
+            except RuntimeError:
+                # A transient dialog may be deleted while the event queue is drained.
+                continue
+
+    def _schedule_refresh(self):
+        if not self._scheduled:
+            self._scheduled = True
+            QTimer.singleShot(0, self._refresh_all)
 
     def eventFilter(self, watched, event):
         kind = event.type()
         if isinstance(watched, QWidget):
             if kind == QEvent.Type.ChildAdded:
-                QTimer.singleShot(0, lambda w=watched: self._apply(w))
+                self._schedule_refresh()
             elif kind == QEvent.Type.Show and watched.isWindow():
-                QTimer.singleShot(0, lambda w=watched: self._apply(w))
+                self._schedule_refresh()
         return False
 
 
