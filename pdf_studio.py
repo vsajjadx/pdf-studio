@@ -6872,6 +6872,12 @@ class Tabs(QObject):
 _PERSIAN_UI = {
     "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
     "Language":"زبان", "Persian":"فارسی", "English":"انگلیسی",
+    "Hue:":"فام:", "Sat:":"اشباع:", "Val:":"روشنایی:",
+    "Red:":"قرمز:", "Green:":"سبز:", "Blue:":"آبی:", "Alpha:":"آلفا:",
+    "Basic colors:":"رنگ‌های پایه:", "Custom colors:":"رنگ‌های دلخواه:",
+    "Current color:":"رنگ فعلی:", "HTML:":"کد HTML:",
+    "Select Color":"انتخاب رنگ",
+
     "Sat:":"اشباع:", "Val:":"روشنایی:", "Alpha:":"آلفا:",
 
     "every other page":"یک‌درمیان", "no valid pages":"صفحه معتبری انتخاب نشده",
