@@ -6943,6 +6943,8 @@ _PERSIAN_UI = {
     "Picture layers…":"لایه‌های تصویر…", "Page border":"کادر صفحه",
 
     "Page":"صفحه", "Page x / n":"صفحه x از n", "Auto portrait/landscape":"عمودی/افقی خودکار",
+    "Copy from page:":"کپی از صفحه:", "Page to adjust:":"صفحه برای تنظیم:",
+
     "Add PDF Studio to Explorer?\n\nIt will appear in 'Open with' and in the right-click menu of PDFs, and any older version is replaced.":"PDF Studio به اکسپلورر اضافه شود؟\n\nدر منوی «باز کردن با» و منوی راست‌کلیک فایل‌های PDF نمایش داده می‌شود و نسخه قدیمی جایگزین خواهد شد.",
     "Done. Select PDFs/images in Explorer → right-click → Combine (PDF Studio).\nTo make it the default PDF app: Settings > Apps > Default apps > PDF Studio.\n(Windows 11: under 'Show more options' / Shift+F10)":"انجام شد. فایل‌های PDF یا تصویر را در اکسپلورر انتخاب کنید، راست‌کلیک کنید و «ترکیب (PDF Studio)» را بزنید.\nبرای برنامه پیش‌فرض PDF: تنظیمات > برنامه‌ها > برنامه‌های پیش‌فرض > PDF Studio.\n(در ویندوز ۱۱: گزینه «نمایش گزینه‌های بیشتر» یا Shift+F10)",
 
@@ -7138,6 +7140,9 @@ def _pdfstudio_translate(value, language=None):
     all_match = re.fullmatch(r"All pages \((\d+)\)", value)
     if all_match:
         return "همه صفحه‌ها (" + all_match.group(1).translate(digits) + ")"
+    all_range_match = re.fullmatch(r"All pages \((\d+) – (\d+)\)", value)
+    if all_range_match:
+        return "همه صفحه‌ها (" + all_range_match.group(1).translate(digits) + " – " + all_range_match.group(2).translate(digits) + ")"
     this_match = re.fullmatch(r"This page \(page (\d+)\)", value)
     if this_match:
         return "این صفحه (صفحه " + this_match.group(1).translate(digits) + ")"
