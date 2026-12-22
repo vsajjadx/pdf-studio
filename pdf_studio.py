@@ -6859,6 +6859,18 @@ class Tabs(QObject):
 _PERSIAN_UI = {
     "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
     "Language":"زبان", "Persian":"فارسی", "English":"انگلیسی",
+    "Enter name:":"نام را وارد کنید:", "Enter text:":"متن را وارد کنید:",
+    "Input":"ورودی", "Text":"متن", "Number":"عدد",
+    "Hue":"فام", "Saturation":"غلظت", "Value":"روشنایی",
+    "Red":"قرمز", "Green":"سبز", "Blue":"آبی", "Alpha channel":"کانال آلفا",
+    "Basic colors":"رنگ‌های پایه", "Custom colors":"رنگ‌های دلخواه",
+    "Add to Custom Colors":"افزودن به رنگ‌های دلخواه",
+    "Pick Screen Color":"انتخاب رنگ از صفحه", "Select color":"انتخاب رنگ",
+    "Current color":"رنگ فعلی", "HTML":"کد HTML",
+    "Delete page":"حذف صفحه", "Undo":"واگرد", "Redo":"ازنو",
+    "Page border":"کادر صفحه", "Picture layers":"لایه‌های تصویر",
+    "This page (page 1)":"این صفحه (صفحه ۱)",
+
     "Open":"باز کردن", "Save":"ذخیره", "Look in:":"نشانی:",
     "File name:":"نام فایل:", "Files of type:":"نوع فایل:", "File type:":"نوع فایل:",
     "All files (*)":"همه فایل‌ها (*)", "Directory:":"پوشه:", "Folder:":"پوشه:",
@@ -7322,7 +7334,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
         if self._pending_open_paths is None:
             self._pending_open_paths = []
         self._pending_open_paths.append(list(paths))
-        self.statusBar().showMessage("Preparing PDF engine…" if paths and paths[0] == MERGE_TAG else "Opening PDF…")
+        self.statusBar().showMessage(_pdfstudio_translate("Preparing PDF engine…" if paths and paths[0] == MERGE_TAG else "Opening PDF…"))
         if self._fitz_loader is not None:
             return
         loader = _FitzLoader(self)
@@ -7463,13 +7475,13 @@ class Main(DarkTitleBarMixin, QMainWindow):
         if t and t.doc:
             if not self.page_box.hasFocus():                 # don't overwrite a number the user is typing
                 self.page_box.setText(str(t.cur + 1))
-            self.page_total.setText(f"/ {len(t.doc)}")
+            self.page_total.setText(_pdfstudio_translate(f"/ {len(t.doc)}"))
             self.zoom_lbl.setText(f"{round(t.zoom * 100)}%")
             self.page_lbl.show()
             self.place_page_bar()
             self.zoom_lbl.show()
             name = os.path.basename(t.path) if t.path else "Untitled"
-            self.setWindowTitle(f"{'*' if t.dirty else ''}{name} - PDF Studio")
+            self.setWindowTitle(_pdfstudio_translate(f"{'*' if t.dirty else ''}{name} - PDF Studio"))
         else:
             self.page_box.clear()
             self.zoom_lbl.setText("")
@@ -7727,6 +7739,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
         self.a_edit.setText("Done editing" if on else "Edit PDF")
         for i in range(self.tabs.count()):
             self.tabs.widget(i).set_edit(on)
+        self._refresh_localized_windows()
 
     def open_dialog(self):
         ps, _ = QFileDialog.getOpenFileNames(self, "Open PDF", "", "PDF (*.pdf)")
@@ -7755,7 +7768,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
             return QMessageBox.warning(self, "Print failed", str(e))
         QApplication.restoreOverrideCursor()
         self.statusBar().showMessage(
-            f"Sent {len(st['pages'])} page(s) to {st['printer']}" if ok else "Printing canceled", 5000)
+            _pdfstudio_translate(f"Sent {len(st['pages'])} page(s) to {st['printer']}" if ok else "Printing canceled"), 5000)
         if st.get("warning"):
             QMessageBox.information(self, "Print", st["warning"])
 
