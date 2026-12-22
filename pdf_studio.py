@@ -6852,6 +6852,175 @@ class Tabs(QObject):
         self.bar.setTabToolTip(i, text)
 
 
+
+# ============================================================================
+#  PERSIAN / ENGLISH UI LOCALIZATION
+# ============================================================================
+_PERSIAN_UI = {
+    "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
+    "Language":"زبان", "Persian":"فارسی", "English":"انگلیسی", "Open…":"باز کردن…",
+    "Open PDF…":"باز کردن PDF…", "Open PDF":"باز کردن PDF", "Save":"ذخیره", "Save As…":"ذخیره با نام…",
+    "Print…":"چاپ…", "Print":"چاپ", "Combine…":"ترکیب…", "Combine":"ترکیب",
+    "Combine PDFs and pictures":"ترکیب فایل‌های PDF و تصاویر", "Add blank page":"افزودن صفحه خالی",
+    "Insert PDF…":"درج PDF…", "Rotate":"چرخاندن", "Undo":"واگرد", "Redo":"ازنو",
+    "Insert picture…":"درج تصویر…", "Insert picture":"درج تصویر", "Insert picture layer…":"درج لایه تصویر…",
+    "Picture layers…":"لایه‌های تصویر…", "Picture layers":"لایه‌های تصویر",
+    "Format paragraph / edit picture…":"قالب‌بندی پاراگراف / ویرایش تصویر…", "Edit PDF":"ویرایش PDF",
+    "Done editing":"پایان ویرایش", "Zoom in":"بزرگ‌نمایی", "Zoom out":"کوچک‌نمایی",
+    "Next tab":"زبانه بعدی", "Previous tab":"زبانه قبلی", "Close tab":"بستن زبانه",
+    "Delete page(s)":"حذف صفحه(ها)", "Move up":"انتقال به بالا", "Move down":"انتقال به پایین",
+    "Add right-click menu in Explorer":"افزودن منوی راست‌کلیک در اکسپلورر",
+    "Remove right-click menu":"حذف منوی راست‌کلیک", "Open PDF Studio":"باز کردن PDF Studio",
+    "Keep running in background (instant open)":"اجرا در پس‌زمینه (باز شدن فوری)",
+    "Start with Windows":"اجرا با ویندوز", "Exit":"خروج", "Open with PDF Studio":"باز کردن با PDF Studio",
+    "Combine (PDF Studio)":"ترکیب (PDF Studio)", "Open a PDF, or drop PDF files anywhere in this window":"یک فایل PDF باز کنید یا فایل‌های PDF را در هر قسمت این پنجره رها کنید",
+    "Type a page number and press Enter to go to that page":"شماره صفحه را وارد کنید و برای رفتن به آن Enter بزنید",
+    "Page border":"کادر صفحه", "Apply to":"اعمال روی", "Current page":"صفحه جاری",
+    "All pages":"همه صفحه‌ها", "Selected pages":"صفحه‌های انتخاب‌شده", "Page to adjust:":"صفحه برای تنظیم:",
+    "Pages:":"صفحه‌ها:", "Pages to Print":"صفحه‌های قابل چاپ", "Pages per sheet:":"تعداد صفحه در هر برگ:",
+    "Orientation:":"جهت صفحه:", "Portrait":"عمودی", "Landscape":"افقی", "Printer:":"چاپگر:",
+    "Printer default":"پیش‌فرض چاپگر", "Copies:":"تعداد نسخه:", "Two-sided":"دو رو",
+    "Print on both sides of paper":"چاپ دوروی کاغذ", "Cancel":"لغو", "OK":"تأیید", "Apply":"اعمال",
+    "Save PDF":"ذخیره PDF", "Save selected pages as new PDF":"ذخیره صفحه‌های انتخاب‌شده به‌صورت PDF جدید",
+    "Insert PDF after current page":"درج PDF پس از صفحه جاری", "Insert PDF here":"درج PDF در اینجا",
+    "Merge PDFs":"ادغام PDFها", "Password":"گذرواژه", "Password:":"گذرواژه:",
+    "Error":"خطا", "Print failed":"خطا در چاپ", "Save failed":"خطا در ذخیره‌سازی",
+    "Export page failed":"خطا در خروجی گرفتن از صفحه", "Edit failed":"خطا در ویرایش",
+    "Border failed":"خطا در ایجاد کادر", "Shape failed":"خطا در رسم شکل",
+    "No printer is installed.":"هیچ چاپگری نصب نشده است.", "Printing canceled":"چاپ لغو شد",
+    "Printing…":"در حال چاپ…", "Preparing PDF engine…":"در حال آماده‌سازی موتور PDF…",
+    "Opening PDF…":"در حال باز کردن PDF…", "PDF Studio":"PDF Studio",
+    "PDF Studio - unexpected error":"خطای پیش‌بینی‌نشده PDF Studio",
+    "Can't delete every page.":"نمی‌توان همه صفحه‌ها را حذف کرد.",
+    "Invalid page range":"محدوده صفحه نامعتبر است", "Type pages like 1-3, 5, 8-":"صفحه‌ها را مانند ۱-۳، ۵، ۸- وارد کنید",
+    "Page Sizing && Handling":"اندازه و نحوه چیدمان صفحه", "Size:":"اندازه:", "Custom":"دلخواه",
+    "Custom size…":"اندازه دلخواه…", "Actual size":"اندازه واقعی", "Fit":"متناسب با صفحه",
+    "Scale:":"مقیاس:", "Custom Scale:":"مقیاس دلخواه:", "All printed pages":"تمام صفحه‌های چاپی",
+    "Each page separately":"هر صفحه به‌صورت جداگانه", "Every other page":"یک‌درمیان",
+    "Copy from page:":"کپی تنظیمات از صفحه:", "Apply copied adjustment to:":"اعمال تنظیم کپی‌شده روی:",
+    "Distance from the page edge":"فاصله از لبه صفحه", "Rounded corners":"گوشه‌های گرد",
+    "Style":"سبک", "Solid":"پیوسته", "Dashed":"خط‌چین", "Dotted":"نقطه‌چین",
+    "Double":"دوتایی", "Colour":"رنگ", "Colour…":"رنگ…", "Border colour":"رنگ کادر",
+    "Outline colour":"رنگ خط دور", "Fill colour":"رنگ زمینه", "Text colour":"رنگ متن",
+    "Thickness":"ضخامت", "Font size":"اندازه قلم", "Line spacing":"فاصله بین خطوط",
+    "Align left":"چپ‌چین", "Align centre":"وسط‌چین", "Align right":"راست‌چین",
+    "Left edges":"لبه‌های چپ", "Right edges":"لبه‌های راست", "Top edges":"لبه‌های بالا",
+    "Bottom edges":"لبه‌های پایین", "Centres (horizontal)":"مرکزها (افقی)",
+    "Centres (vertical)":"مرکزها (عمودی)", "Line up the selected objects with each other":"هم‌تراز کردن اشیای انتخاب‌شده",
+    "Choose a shape":"انتخاب شکل", "Shapes":"شکل‌ها", "Shapes and borders":"شکل‌ها و کادرها",
+    "Line":"خط", "Rectangle":"مستطیل", "Rounded rectangle":"مستطیل با گوشه گرد",
+    "Square":"مربع", "Ellipse":"بیضی", "Circle":"دایره", "Triangle":"مثلث",
+    "Right triangle":"مثلث قائم‌الزاویه", "Diamond":"لوزی", "Pentagon":"پنج‌ضلعی",
+    "Hexagon":"شش‌ضلعی", "Star":"ستاره", "Plus":"علامت جمع", "Arrow":"پیکان",
+    "Block arrow":"پیکان توپر", "Text":"متن", "Fill":"رنگ زمینه", "Outline style":"سبک خط دور",
+    "Outline thickness":"ضخامت خط دور", "Show drawing tools":"نمایش ابزارهای ترسیم",
+    "Draw a shape: click here, then drag on the page (Esc to cancel)":"برای رسم شکل کلیک کنید و روی صفحه بکشید (برای لغو Esc)",
+    "Rotate image left":"چرخاندن تصویر به چپ", "Rotate image right":"چرخاندن تصویر به راست",
+    "Visible picture layers":"لایه‌های تصویری قابل مشاهده", "Edit object":"ویرایش شیء",
+    "Reset view":"بازنشانی نما", "Printer settings":"تنظیمات چاپگر",
+    "Open this printer's own driver settings ":"باز کردن تنظیمات اختصاصی درایور این چاپگر ",
+    "No supported file was found.":"فایل پشتیبانی‌شده‌ای پیدا نشد.",
+    "Skipped:":"رد شد:", "Removed.":"حذف شد.", "Done.":"انجام شد.",
+    "Open PDF Studio":"باز کردن PDF Studio", "Actual size":"اندازه واقعی",
+    "Draft (fast, saves ink)":"پیش‌نویس (سریع، کم‌مصرف)", "Normal":"معمولی", "High":"کیفیت بالا",
+    "Source:":"منبع:", "Type:":"نوع:", "Quality:":"کیفیت:", "Pages":"صفحه‌ها",
+    "File not found:":"فایل پیدا نشد:", "No valid pages":"صفحه معتبری وجود ندارد",
+}
+_PERSIAN_PREFIXES = (
+    ("Sent ", "ارسال شد: "), ("Saved ", "ذخیره شد: "), ("Could not start the PDF engine:", "موتور PDF راه‌اندازی نشد:"),
+    ("Skipped:", "موارد ردشده:"), ("File not found:", "فایل پیدا نشد:"), ("Not a PDF:", "فایل PDF نیست:"),
+)
+def _pdfstudio_translate(value):
+    if not isinstance(value, str):
+        return value
+    if value in _PERSIAN_UI:
+        return _PERSIAN_UI[value]
+    for source, target in _PERSIAN_PREFIXES:
+        if value.startswith(source):
+            return target + value[len(source):]
+    return value
+
+def _pdfstudio_apply_locale(root, language):
+    if root is None:
+        return
+    rtl = language == "fa"
+    direction = Qt.LayoutDirection.RightToLeft if rtl else Qt.LayoutDirection.LeftToRight
+    root.setLayoutDirection(direction)
+    if rtl:
+        font = QFont()
+        font.setFamilies(["Noto Sans Arabic", "Noto Naskh Arabic", "Segoe UI", "Arial"])
+        font.setPointSizeF(9.5)
+        root.setFont(font)
+    for obj in [root] + root.findChildren(QObject):
+        if isinstance(obj, QAction):
+            current = obj.text()
+            source = obj.property("_pdfstudio_source_text")
+            if source is None or current != _pdfstudio_translate(source):
+                source = current
+                obj.setProperty("_pdfstudio_source_text", source)
+            obj.setText(_pdfstudio_translate(source) if rtl else source)
+            tip = obj.toolTip()
+            if tip:
+                src_tip = obj.property("_pdfstudio_source_tip")
+                if src_tip is None or tip != _pdfstudio_translate(src_tip):
+                    src_tip = tip
+                    obj.setProperty("_pdfstudio_source_tip", src_tip)
+                obj.setToolTip(_pdfstudio_translate(src_tip) if rtl else src_tip)
+        elif isinstance(obj, QWidget):
+            if isinstance(obj, (QPlainTextEdit,)):
+                continue
+            if hasattr(obj, "text") and callable(obj.text) and hasattr(obj, "setText"):
+                try:
+                    current = obj.text()
+                    source = obj.property("_pdfstudio_source_text")
+                    if source is None or current != _pdfstudio_translate(source):
+                        source = current
+                        obj.setProperty("_pdfstudio_source_text", source)
+                    obj.setText(_pdfstudio_translate(source) if rtl else source)
+                except (TypeError, RuntimeError):
+                    pass
+            if isinstance(obj, QLineEdit):
+                current = obj.placeholderText()
+                source = obj.property("_pdfstudio_source_placeholder")
+                if source is None or current != _pdfstudio_translate(source):
+                    source = current
+                    obj.setProperty("_pdfstudio_source_placeholder", source)
+                if source:
+                    obj.setPlaceholderText(_pdfstudio_translate(source) if rtl else source)
+            tip = obj.toolTip()
+            if tip:
+                src_tip = obj.property("_pdfstudio_source_tip")
+                if src_tip is None or tip != _pdfstudio_translate(src_tip):
+                    src_tip = tip
+                    obj.setProperty("_pdfstudio_source_tip", src_tip)
+                obj.setToolTip(_pdfstudio_translate(src_tip) if rtl else src_tip)
+            if isinstance(obj, QComboBox):
+                for i in range(obj.count()):
+                    current = obj.itemText(i)
+                    source = obj.itemData(i, Qt.ItemDataRole.UserRole + 73)
+                    if source is None or current != _pdfstudio_translate(source):
+                        source = current
+                        obj.setItemData(i, source, Qt.ItemDataRole.UserRole + 73)
+                    obj.setItemText(i, _pdfstudio_translate(source) if rtl else source)
+            if isinstance(obj, QListWidget):
+                for i in range(obj.count()):
+                    item = obj.item(i)
+                    current = item.text()
+                    source = item.data(Qt.ItemDataRole.UserRole + 73)
+                    if source is None or current != _pdfstudio_translate(source):
+                        source = current
+                        item.setData(Qt.ItemDataRole.UserRole + 73, source)
+                    item.setText(_pdfstudio_translate(source) if rtl else source)
+            if isinstance(obj, QTabWidget):
+                for i in range(obj.count()):
+                    current = obj.tabText(i)
+                    source = obj.tabBar().tabData(i, Qt.ItemDataRole.UserRole + 73)
+                    if source is None or current != _pdfstudio_translate(source):
+                        source = current
+                        obj.tabBar().setTabData(i, Qt.ItemDataRole.UserRole + 73, source)
+                    obj.setTabText(i, _pdfstudio_translate(source) if rtl else source)
+
+
 class Main(DarkTitleBarMixin, QMainWindow):
     def __init__(self):
         super().__init__()
@@ -6914,6 +7083,27 @@ class Main(DarkTitleBarMixin, QMainWindow):
         self._central_lay.insertWidget(1, self.toolbar)       # right under the tab strip
         self.setAcceptDrops(True)
         self.update_status()
+        self._init_language()
+
+    def _init_language(self):
+        self._language = self._settings.value("ui/language", "en")
+        self._language_timer = QTimer(self)
+        self._language_timer.setInterval(350)
+        self._language_timer.timeout.connect(self._refresh_localized_windows)
+        self._language_timer.start()
+        self._refresh_localized_windows()
+
+    def _refresh_localized_windows(self):
+        for window in QApplication.topLevelWidgets():
+            _pdfstudio_apply_locale(window, self._language)
+
+    def _set_language(self, language):
+        self._language = "fa" if language == "fa" else "en"
+        self._settings.setValue("ui/language", self._language)
+        QApplication.setLayoutDirection(Qt.LayoutDirection.RightToLeft if self._language == "fa" else Qt.LayoutDirection.LeftToRight)
+        self._refresh_localized_windows()
+        self._language_fa.setChecked(self._language == "fa")
+        self._language_en.setChecked(self._language == "en")
 
     # ---------- tabs ----------
     def cur_tab(self):
@@ -7320,6 +7510,17 @@ class Main(DarkTitleBarMixin, QMainWindow):
         tb.addSeparator()
         for action in (self.a_edit, acts["Edit"][2], acts["Edit"][0], acts["Edit"][1]):
             tb.addAction(action)
+        language_menu = QMenu("Language", self)
+        m.addMenu(language_menu)
+        self._language_en = QAction("English", self)
+        self._language_fa = QAction("Persian", self)
+        for language_action in (self._language_en, self._language_fa):
+            language_action.setCheckable(True)
+            language_menu.addAction(language_action)
+        self._language_en.triggered.connect(lambda: self._set_language("en"))
+        self._language_fa.triggered.connect(lambda: self._set_language("fa"))
+        self._language_en.setChecked(self._settings.value("ui/language", "en") != "fa")
+        self._language_fa.setChecked(self._settings.value("ui/language", "en") == "fa")
 
     def combine_dialog(self):
         patterns = " ".join("*" + ext for ext in ALL_EXT)
