@@ -6859,6 +6859,18 @@ class Tabs(QObject):
 _PERSIAN_UI = {
     "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
     "Page":"صفحه", "Page x / n":"صفحه x از n", "Auto portrait/landscape":"عمودی/افقی خودکار",
+    "⚙ Settings…":"⚙ تنظیمات…", "Settings":"تنظیمات", "UP":"بالا",
+    "fit":"متناسب با صفحه", "actual":"اندازه واقعی", "custom":"دلخواه",
+    "dpi":"نقطه در اینچ", "100%":"۱۰۰٪", " %":"٪",
+    "Add a frame around one page or all pages":"افزودن کادر دور یک یا همه صفحه‌ها",
+    "Auto portrait/landscape":"عمودی/افقی خودکار",
+    "Font size":"اندازه قلم", "Fonts":"قلم‌ها", "Move":"جابه‌جایی", "Delete":"حذف",
+    "Rotate image left 90°":"چرخاندن تصویر ۹۰ درجه به چپ",
+    "Rotate image right 90°":"چرخاندن تصویر ۹۰ درجه به راست",
+    "Requests the printer's Draft mode and 150 dpi output; ":"درخواست حالت پیش‌نویس چاپگر و خروجی ۱۵۰ نقطه در اینچ؛ ",
+    "Sends much less data to the printer so the job starts printing sooner,\n":"ارسال داده کمتر به چاپگر برای شروع سریع‌تر چاپ،\n",
+    "Percentage relative to \\": "درصد نسبت به \\",
+
     "Add a frame around one page or all pages":"افزودن کادر دور یک یا همه صفحه‌ها",
     "Space between the lines, as a multiple of the font size":"فاصله خطوط بر اساس اندازه قلم",
     "Not a PDF:":"این فایل PDF نیست:", "Windows refused to apply one or more printer settings, including the selected ":"ویندوز از اعمال یک یا چند تنظیم چاپگر، از جمله مورد انتخاب‌شده، خودداری کرد: ",
