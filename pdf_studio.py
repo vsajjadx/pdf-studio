@@ -6859,6 +6859,9 @@ class Tabs(QObject):
 _PERSIAN_UI = {
     "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
     "Page":"صفحه", "Page x / n":"صفحه x از n", "Auto portrait/landscape":"عمودی/افقی خودکار",
+    "Add PDF Studio to Explorer?\n\nIt will appear in 'Open with' and in the right-click menu of PDFs, and any older version is replaced.":"PDF Studio به اکسپلورر اضافه شود؟\n\nدر منوی «باز کردن با» و منوی راست‌کلیک فایل‌های PDF نمایش داده می‌شود و نسخه قدیمی جایگزین خواهد شد.",
+    "Done. Select PDFs/images in Explorer → right-click → Combine (PDF Studio).\nTo make it the default PDF app: Settings > Apps > Default apps > PDF Studio.\n(Windows 11: under 'Show more options' / Shift+F10)":"انجام شد. فایل‌های PDF یا تصویر را در اکسپلورر انتخاب کنید، راست‌کلیک کنید و «ترکیب (PDF Studio)» را بزنید.\nبرای برنامه پیش‌فرض PDF: تنظیمات > برنامه‌ها > برنامه‌های پیش‌فرض > PDF Studio.\n(در ویندوز ۱۱: گزینه «نمایش گزینه‌های بیشتر» یا Shift+F10)",
+
     "⚙ Settings…":"⚙ تنظیمات…", "Settings":"تنظیمات", "UP":"بالا",
     "fit":"متناسب با صفحه", "actual":"اندازه واقعی", "custom":"دلخواه",
     "dpi":"نقطه در اینچ", "100%":"۱۰۰٪", " %":"٪",
@@ -6978,6 +6981,10 @@ def _pdfstudio_translate(value):
         return value
     if value in _PERSIAN_UI:
         return _PERSIAN_UI[value]
+    if "All files" in value:
+        value = value.replace("All files", "همه فایل‌ها")
+    if "PDFs and pictures" in value:
+        value = value.replace("PDFs and pictures", "فایل‌های PDF و تصاویر")
     for source, target in _PERSIAN_PREFIXES:
         if value.startswith(source):
             return target + value[len(source):]
