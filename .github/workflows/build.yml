@@ -25,7 +25,7 @@ jobs:
           pip install -r requirements.txt pyinstaller
       - name: Compile Python sources
         run: python -m compileall -q pdf_studio.py tests
-      - name: Run Persian localization regression tests
+      - name: Run Persian UI and RTL regression tests
         env:
           QT_QPA_PLATFORM: offscreen
           PYTHONUTF8: "1"
