@@ -37,13 +37,13 @@ class PersianLocalizationTests(unittest.TestCase):
         self.assertEqual(self.main._language_en.text(), "English")
 
     def test_border_dialog_and_editable_values(self):
+        self.main._set_language("fa")
         dialog = pdf_studio.BorderDialog(self.main, 8, 2)
         edit = QLineEdit(dialog)
         edit.setText(r"C:\Users\Test User\report.pdf")
         layout = dialog.layout()
         layout.addWidget(edit)
 
-        self.main._set_language("fa")
         dialog.show()
         self.app.processEvents()
         self.assertEqual(dialog.layoutDirection(), Qt.LayoutDirection.RightToLeft)
