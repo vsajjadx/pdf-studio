@@ -5553,10 +5553,10 @@ class DocTab(QWidget):
         self.thumbs.export_drag_index = index
         what = "page" if len(indexes) == 1 else f"{len(indexes)} selected pages"
         self.main.statusBar().showMessage(
-            f"Now drag the {what} to the Desktop to export as {file_format.upper()}.", 8000)
+            _pdfstudio_translate(f"Now drag the {what} to the Desktop to export as {file_format.upper()}."), 8000)
         for row in indexes:
             self.labels[row].setToolTip(
-                f"Drag the selected page(s) to the Desktop now to export as {file_format.upper()}")
+                _pdfstudio_translate(f"Drag the selected page(s) to the Desktop now to export as {file_format.upper()}"))
 
     def _clear_armed_export(self):
         pending = self._armed_export_format
@@ -5634,7 +5634,7 @@ class DocTab(QWidget):
             if result != Qt.DropAction.IgnoreAction:
                 names = ", ".join(os.path.basename(path) for path in paths)
                 self.main.statusBar().showMessage(
-                    f"Drag accepted: {names}. Export files are kept for 7 days.", 7000)
+                    _pdfstudio_translate(f"Drag accepted: {names}. Export files are kept for 7 days."), 7000)
         except Exception as e:
             # Failed exports are not useful to a drop target, so clean them immediately.
             shutil.rmtree(temp_dir, ignore_errors=True)
@@ -7083,6 +7083,15 @@ def _pdfstudio_translate(value, language=None):
     if value.startswith("Sent ") and " page(s) to " in value:
         left, right = value[5:].split(" page(s) to ", 1)
         return left.translate(digits) + " صفحه به " + right + " ارسال شد"
+    now_drag = re.fullmatch(r"Now drag the (.+) to the Desktop to export as (.+)\\.", value)
+    if now_drag:
+        return "اکنون " + now_drag.group(1) + " را برای خروجی با قالب " + now_drag.group(2) + " به دسکتاپ بکشید."
+    drag_tooltip = re.fullmatch(r"Drag the selected page\\(s\\) to the Desktop now to export as (.+)", value)
+    if drag_tooltip:
+        return "صفحه(های) انتخاب‌شده را برای خروجی با قالب " + drag_tooltip.group(1) + " به دسکتاپ بکشید."
+    drag_done = re.fullmatch(r"Drag accepted: (.+)\\. Export files are kept for 7 days\\.", value)
+    if drag_done:
+        return "رهاسازی پذیرفته شد: " + drag_done.group(1) + ". فایل‌های خروجی تا ۷ روز نگهداری می‌شوند."
     if value == "Printing canceled":
         return "چاپ لغو شد"
     if value == "Preparing PDF engine…":
