@@ -3177,7 +3177,7 @@ class PrintDialog(DarkTitleBarMixin, QDialog):
         rng = f"{sheet[0] + 1}" + (f"–{sheet[-1] + 1}" if len(sheet) > 1 else "")
         if _PDFSTUDIO_LANGUAGE == "fa":
             digits = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
-            paper_fa = paper_label.translate(digits)
+            paper_fa = paper_label.translate(digits).replace(" mm", " میلی‌متر")
             info = f"برگ {self.pv + 1} از {len(grp)}  •  صفحه‌ها {rng.translate(digits)}\n{paper_fa} {'افقی' if ls else 'عمودی'}"
             if duplex != "none":
                 info += f"\nبرگ {self.pv // 2 + 1}، {'روی جلو' if self.pv % 2 == 0 else 'روی پشت'}".translate(digits)
@@ -3193,6 +3193,8 @@ class PrintDialog(DarkTitleBarMixin, QDialog):
                 info += f"\nadjusting page {focus_page + 1}"
             elif self._adjust_scope() == "selected" and focus_page is not None:
                 info += f"\ncopying page {focus_page + 1} to {self._adjust_target_summary()}"
+        if _PDFSTUDIO_LANGUAGE == "fa":
+            info = info.translate(digits)
         self.lbl_info.setText(info)
 
 
