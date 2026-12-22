@@ -72,6 +72,20 @@ class PersianLocalizationTests(unittest.TestCase):
         self.assertEqual(pdf_studio._pdfstudio_translate("Page 2 / 28"), "صفحه ۲ از ۲۸")
         self.assertEqual(pdf_studio._pdfstudio_translate("Sent 4 page(s) to Office Printer"), "۴ صفحه ارسال شد: Office Printer")
         self.assertEqual(pdf_studio._pdfstudio_translate("↗ Drag page 2 to Desktop as PDF"), "↗ کشیدن صفحه ۲ به دسکتاپ به‌صورت PDF")
+        self.assertEqual(
+            pdf_studio._pdfstudio_translate(
+                'Percentage relative to "Fit" — changing it updates the preview immediately and selects Custom Scale.'
+            ),
+            "درصد نسبت به «متناسب با صفحه»؛ با تغییر آن پیش‌نمایش فوراً به‌روز و مقیاس دلخواه انتخاب می‌شود."
+        )
+        self.assertEqual(
+            pdf_studio._pdfstudio_translate(
+                "Sends much less data to the printer so the job starts printing sooner,\\n"
+                "with no change in print quality: only the part of each page that has\\n"
+                "content is sent, blank areas are skipped and gray pages go as 8-bit gray."
+            ),
+            "ارسال داده بسیار کمتر به چاپگر برای شروع سریع‌تر چاپ؛ کیفیت چاپ تغییر نمی‌کند و فقط بخش‌های دارای محتوا ارسال می‌شوند، نواحی خالی حذف و صفحه‌های خاکستری با عمق ۸ بیت فرستاده می‌شوند."
+        )
         self.assertEqual(pdf_studio._pdfstudio_translate("Delete page 3  (Ctrl+Z to undo)"), "حذف صفحه ۳ (برای واگرد Ctrl+Z)")
         self.assertEqual(pdf_studio._pdfstudio_translate("Drag page 3 to a folder or the Desktop to export it. Select several pages to export them together."), "صفحه ۳ را برای خروجی به پوشه یا دسکتاپ بکشید. برای خروجی گروهی چند صفحه را انتخاب کنید.")
         self.main._set_language("en")
