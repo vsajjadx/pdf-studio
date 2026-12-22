@@ -7,6 +7,8 @@ from PyQt6.QtCore import Qt, QSettings
 from PyQt6.QtWidgets import QApplication, QFileDialog, QGroupBox, QLabel, QLineEdit, QPushButton
 
 import pdf_studio
+import pdfstudio_edit
+from PIL import Image
 
 
 class PersianLocalizationTests(unittest.TestCase):
@@ -91,6 +93,41 @@ class PersianLocalizationTests(unittest.TestCase):
         self.assertEqual(dialog.rb_all.text(), "All pages (1 – 1)")
         dialog.close()
         doc.close()
+
+    def test_paragraph_and_picture_editors(self):
+        self.main._set_language("fa")
+        fitz = pdf_studio._ensure_fitz()
+        obj = {
+            "lines": [{"spans": [{"size": 12, "color": 0, "flags": 0, "text": "Editable sample"}]}],
+            "rect": fitz.Rect(0, 0, 120, 80),
+        }
+        paragraph = pdfstudio_edit.ParagraphDialog(self.main, obj, 240)
+        paragraph.show()
+        self.app.processEvents()
+        self.assertEqual(paragraph.windowTitle(), "قالب‌بندی پاراگراف")
+        labels = [widget.text() for widget in paragraph.findChildren(QLabel)]
+        buttons = [widget.text() for widget in paragraph.findChildren(QPushButton)]
+        self.assertIn("عرض کادر متن", labels)
+        self.assertIn("تراز پاراگراف", labels)
+        self.assertIn("ضخیم", buttons)
+        self.assertIn("مورب", buttons)
+        self.assertIn("زیرخط‌دار", buttons)
+        self.assertEqual(paragraph.editor.toPlainText(), "Editable sample")
+
+        picture = pdfstudio_edit.PictureDialog(self.main, Image.new("RGBA", (24, 24), (20, 40, 60, 255)))
+        picture.show()
+        self.app.processEvents()
+        self.assertEqual(picture.windowTitle(), "ویرایش تصویر")
+        picture_labels = [widget.text() for widget in picture.findChildren(QLabel)]
+        self.assertIn("روشنایی", picture_labels)
+        self.assertIn("کنتراست", picture_labels)
+        self.assertIn("برش از چپ", picture_labels)
+        self.assertEqual(picture.rotation.itemText(1), "90°")
+        self.assertEqual(picture.flip.text(), "برگرداندن افقی")
+
+        paragraph.close()
+        picture.close()
+        self.main._set_language("en")
 
     def test_file_dialog_localization(self):
         self.main._set_language("fa")
