@@ -7114,6 +7114,11 @@ def _pdfstudio_translate(value, language=None):
         return value
     if value in _PERSIAN_UI:
         return _PERSIAN_UI[value]
+    # Qt adds ampersands to label text to mark keyboard mnemonics (e.g. "File &name:").
+    # Persian translations do not need those English mnemonic markers.
+    mnemonic_free = value.replace("&", "")
+    if mnemonic_free in _PERSIAN_UI:
+        return _PERSIAN_UI[mnemonic_free]
     if "All files" in value:
         value = value.replace("All files", "همه فایل‌ها")
     if "PDFs and pictures" in value:
