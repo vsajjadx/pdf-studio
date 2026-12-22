@@ -153,6 +153,7 @@ class PersianLocalizationTests(unittest.TestCase):
         self.main._set_language("fa")
         self.assertEqual(pdf_studio._pdfstudio_translate("/ 28"), "/ ۲۸")
         self.assertEqual(pdf_studio._pdfstudio_translate("Page 2 / 28"), "صفحه ۲ از ۲۸")
+        self.assertEqual(pdf_studio._pdfstudio_translate("3 selected page(s)"), "۳ صفحه انتخاب‌شده")
         self.assertEqual(pdf_studio._pdfstudio_translate("Sent 4 page(s) to Office Printer"), "۴ صفحه ارسال شد: Office Printer")
         self.assertEqual(pdf_studio._pdfstudio_translate("↗ Drag page 2 to Desktop as PDF"), "↗ کشیدن صفحه ۲ به دسکتاپ به‌صورت PDF")
         self.assertEqual(
