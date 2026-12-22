@@ -2573,7 +2573,7 @@ class PrintDialog(DarkTitleBarMixin, QDialog):
         if scope in ("page", "selected"):
             if previous not in ("page", "selected") and not self._restoring_preferences:
                 self._page_adjustment_base = self._read_adjustment()
-            self.lbl_adjust_page.setText("Page to adjust:" if scope == "page" else "Copy from page:")
+            self.lbl_adjust_page.setText(_pdfstudio_translate("Page to adjust:" if scope == "page" else "Copy from page:"))
             self.lbl_adjust_page.setVisible(True)
             self.cb_adjust_page.setVisible(True)
             self.w_adjust_pattern.setVisible(scope == "selected")
@@ -3056,7 +3056,7 @@ class PrintDialog(DarkTitleBarMixin, QDialog):
         self.ed_range.setStyleSheet("border:1px solid #D7373F" if bad and self.rb_range.isChecked() else "")
         if bad:
             self.lbl_pv.setPixmap(QPixmap())
-            self.lbl_pv.setText("Invalid page range")
+            self.lbl_pv.setText(_pdfstudio_translate("Invalid page range"))
             self.lbl_info.setText("")
             self.bt_prev.setEnabled(False)
             self.bt_next.setEnabled(False)
@@ -3112,7 +3112,7 @@ class PrintDialog(DarkTitleBarMixin, QDialog):
             self._eff_pct = cells[focus_idx][2][2] / fit_cells[focus_idx][2][2] * 100.0
         except (ZeroDivisionError, IndexError):
             self._eff_pct = 100.0
-        self.lbl_zoom.setText(f"{round(self._eff_pct)}%")
+        self.lbl_zoom.setText(_pdfstudio_translate(f"{round(self._eff_pct)}%"))
 
         # 1) render the flat sheet into its own image
         paper = QImage(max(1, round(pw * k)), max(1, round(ph * k)), QImage.Format.Format_ARGB32_Premultiplied)
@@ -4107,7 +4107,7 @@ class EditPanel(QFrame):
     # ---- shapes ----
     def choose_shape(self, kind, label):
         self._kind = kind
-        self.b_shape.setText(label)
+        self.b_shape.setText(_pdfstudio_translate(label) if getattr(self.main, "_language", "en") == "fa" else label)
         self.b_shape.setIcon(_shape_icon(kind, T["TEXT"]))
         if self.b_shape.isChecked():
             self.tool_changed.emit(kind)
@@ -5536,7 +5536,7 @@ class DocTab(QWidget):
                 out.insert_pdf(self.doc, from_page=r, to_page=r)
             out.save(p, garbage=3, deflate=True)
             out.close()
-            self.main.statusBar().showMessage(f"Saved {len(rows)} page(s) to {p}", 6000)
+            self.main.statusBar().showMessage(_pdfstudio_translate(f"Saved {len(rows)} page(s) to {p}"), 6000)
         except Exception as e:
             QMessageBox.warning(self.main, "Save failed", str(e))
 
@@ -7046,10 +7046,17 @@ def _pdfstudio_translate(value):
         value = value.replace("All files", "همه فایل‌ها")
     if "PDFs and pictures" in value:
         value = value.replace("PDFs and pictures", "فایل‌های PDF و تصاویر")
+    digits = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+    file_count_match = re.fullmatch(r"(Sent|Saved) (\d+) page\(s\) to (.+)", value)
+    if file_count_match:
+        verb = "ارسال شد" if file_count_match.group(1) == "Sent" else "ذخیره شد"
+        return file_count_match.group(2).translate(digits) + " صفحه " + verb + ": " + file_count_match.group(3)
+    percent_match = re.fullmatch(r"(\d+)%", value)
+    if percent_match:
+        return percent_match.group(1).translate(digits) + "٪"
     for source, target in _PERSIAN_PREFIXES:
         if value.startswith(source):
             return target + value[len(source):]
-    digits = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
     page_match = re.fullmatch(r"Page (\d+) / (\d+)", value)
     if page_match:
         return f"صفحه {page_match.group(1).translate(digits)} از {page_match.group(2).translate(digits)}"
@@ -7476,7 +7483,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
             if not self.page_box.hasFocus():                 # don't overwrite a number the user is typing
                 self.page_box.setText(str(t.cur + 1))
             self.page_total.setText(_pdfstudio_translate(f"/ {len(t.doc)}"))
-            self.zoom_lbl.setText(f"{round(t.zoom * 100)}%")
+            self.zoom_lbl.setText(_pdfstudio_translate(f"{round(t.zoom * 100)}%"))
             self.page_lbl.show()
             self.place_page_bar()
             self.zoom_lbl.show()
