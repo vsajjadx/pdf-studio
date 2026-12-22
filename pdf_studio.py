@@ -6858,6 +6858,13 @@ class Tabs(QObject):
 # ============================================================================
 _PERSIAN_UI = {
     "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
+    "Page":"صفحه", "Page x / n":"صفحه x از n", "Auto portrait/landscape":"عمودی/افقی خودکار",
+    "Add a frame around one page or all pages":"افزودن کادر دور یک یا همه صفحه‌ها",
+    "Space between the lines, as a multiple of the font size":"فاصله خطوط بر اساس اندازه قلم",
+    "Not a PDF:":"این فایل PDF نیست:", "Windows refused to apply one or more printer settings, including the selected ":"ویندوز از اعمال یک یا چند تنظیم چاپگر، از جمله مورد انتخاب‌شده، خودداری کرد: ",
+    "Untitled":"بدون عنوان", "PDF reader and editor":"PDF خوان و ویرایشگر",
+    "left/right edge":"لبه چپ/راست", "for example 1-3, 5, 8-":"برای نمونه ۱-۳، ۵، ۸-",
+
     "Apply zoom / move / rotation to:":"اعمال بزرگ‌نمایی / جابه‌جایی / چرخش روی:",
     "Both sides of the sheet. Needs a printer with automatic duplex.":"هر دو روی کاغذ؛ نیازمند چاپگر با چاپ دوروی خودکار.",
     "Copy from the source page to that page and every second printed page after it.":"کپی از صفحه مبدأ روی آن صفحه و سپس یک‌درمیان صفحه‌های چاپی.",
@@ -6962,6 +6969,10 @@ def _pdfstudio_translate(value):
     for source, target in _PERSIAN_PREFIXES:
         if value.startswith(source):
             return target + value[len(source):]
+    page_match = re.fullmatch(r"Page (\\d+) / (\\d+)", value)
+    if page_match:
+        digits = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+        return f"صفحه {page_match.group(1).translate(digits)} از {page_match.group(2).translate(digits)}"
     return value
 
 def _pdfstudio_apply_locale(root, language):
@@ -6970,11 +6981,17 @@ def _pdfstudio_apply_locale(root, language):
     rtl = language == "fa"
     direction = Qt.LayoutDirection.RightToLeft if rtl else Qt.LayoutDirection.LeftToRight
     root.setLayoutDirection(direction)
+    original_font = root.property("_pdfstudio_original_font")
+    if original_font is None:
+        original_font = root.font()
+        root.setProperty("_pdfstudio_original_font", original_font)
     if rtl:
-        font = QFont()
+        font = QFont(original_font)
         font.setFamilies(["Noto Sans Arabic", "Noto Naskh Arabic", "Segoe UI", "Arial"])
-        font.setPointSizeF(9.5)
+        font.setPointSizeF(max(9.5, original_font.pointSizeF()))
         root.setFont(font)
+    else:
+        root.setFont(original_font)
     for obj in [root] + root.findChildren(QObject):
         if isinstance(obj, QAction):
             current = obj.text()
