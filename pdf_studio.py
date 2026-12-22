@@ -7172,14 +7172,14 @@ def _pdfstudio_apply_locale(root, language):
         if isinstance(obj, QAction):
             current = obj.text()
             source = obj.property("_pdfstudio_source_text")
-            if source is None or current != _pdfstudio_translate(source, language):
+            if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
                 source = current
                 obj.setProperty("_pdfstudio_source_text", source)
             obj.setText(_pdfstudio_translate(source, language) if rtl else source)
             tip = obj.toolTip()
             if tip:
                 src_tip = obj.property("_pdfstudio_source_tip")
-                if src_tip is None or tip != _pdfstudio_translate(src_tip, language):
+                if src_tip is None or tip not in (src_tip, _pdfstudio_translate(src_tip, "fa")):
                     src_tip = tip
                     obj.setProperty("_pdfstudio_source_tip", src_tip)
                 obj.setToolTip(_pdfstudio_translate(src_tip, language) if rtl else src_tip)
@@ -7189,21 +7189,21 @@ def _pdfstudio_apply_locale(root, language):
             if isinstance(obj, QMenu):
                 current = obj.title()
                 source = obj.property("_pdfstudio_source_title")
-                if source is None or current != _pdfstudio_translate(source, language):
+                if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
                     source = current
                     obj.setProperty("_pdfstudio_source_title", source)
                 obj.setTitle(_pdfstudio_translate(source, language) if rtl else source)
             if isinstance(obj, QGroupBox):
                 current = obj.title()
                 source = obj.property("_pdfstudio_source_title")
-                if source is None or current != _pdfstudio_translate(source, language):
+                if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
                     source = current
                     obj.setProperty("_pdfstudio_source_title", source)
                 obj.setTitle(_pdfstudio_translate(source, language) if rtl else source)
             if obj.isWindow():
                 current = obj.windowTitle()
                 source = obj.property("_pdfstudio_source_window_title")
-                if source is None or current != _pdfstudio_translate(source, language):
+                if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
                     source = current
                     obj.setProperty("_pdfstudio_source_window_title", source)
                 if source:
@@ -7214,7 +7214,7 @@ def _pdfstudio_apply_locale(root, language):
                 try:
                     current = obj.text()
                     source = obj.property("_pdfstudio_source_text")
-                    if source is None or current != _pdfstudio_translate(source, language):
+                    if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
                         source = current
                         obj.setProperty("_pdfstudio_source_text", source)
                     obj.setText(_pdfstudio_translate(source, language) if rtl else source)
@@ -7223,7 +7223,7 @@ def _pdfstudio_apply_locale(root, language):
             if isinstance(obj, QLineEdit):
                 current = obj.placeholderText()
                 source = obj.property("_pdfstudio_source_placeholder")
-                if source is None or current != _pdfstudio_translate(source, language):
+                if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
                     source = current
                     obj.setProperty("_pdfstudio_source_placeholder", source)
                 if source:
@@ -7231,7 +7231,7 @@ def _pdfstudio_apply_locale(root, language):
             tip = obj.toolTip()
             if tip:
                 src_tip = obj.property("_pdfstudio_source_tip")
-                if src_tip is None or tip != _pdfstudio_translate(src_tip, language):
+                if src_tip is None or tip not in (src_tip, _pdfstudio_translate(src_tip, "fa")):
                     src_tip = tip
                     obj.setProperty("_pdfstudio_source_tip", src_tip)
                 obj.setToolTip(_pdfstudio_translate(src_tip, language) if rtl else src_tip)
@@ -7239,7 +7239,7 @@ def _pdfstudio_apply_locale(root, language):
                 for i in range(obj.count()):
                     current = obj.itemText(i)
                     source = obj.itemData(i, Qt.ItemDataRole.UserRole + 73)
-                    if source is None or current != _pdfstudio_translate(source, language):
+                    if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
                         source = current
                         obj.setItemData(i, source, Qt.ItemDataRole.UserRole + 73)
                     obj.setItemText(i, _pdfstudio_translate(source, language) if rtl else source)
@@ -7248,13 +7248,13 @@ def _pdfstudio_apply_locale(root, language):
                     item = obj.item(i)
                     current = item.text()
                     source = item.data(Qt.ItemDataRole.UserRole + 73)
-                    if source is None or current != _pdfstudio_translate(source, language):
+                    if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
                         source = current
                         item.setData(Qt.ItemDataRole.UserRole + 73, source)
                     item.setText(_pdfstudio_translate(source, language) if rtl else source)
                     item_tip = item.toolTip()
                     source_tip = item.data(Qt.ItemDataRole.UserRole + 74)
-                    if source_tip is None or item_tip != _pdfstudio_translate(source_tip, language):
+                    if source_tip is None or item_tip not in (source_tip, _pdfstudio_translate(source_tip, "fa")):
                         source_tip = item_tip
                         item.setData(Qt.ItemDataRole.UserRole + 74, source_tip)
                     if source_tip:
@@ -7263,7 +7263,7 @@ def _pdfstudio_apply_locale(root, language):
                 for i in range(obj.count()):
                     current = obj.tabText(i)
                     source = obj.tabBar().tabData(i, Qt.ItemDataRole.UserRole + 73)
-                    if source is None or current != _pdfstudio_translate(source, language):
+                    if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
                         source = current
                         obj.tabBar().setTabData(i, Qt.ItemDataRole.UserRole + 73, source)
                     obj.setTabText(i, _pdfstudio_translate(source, language) if rtl else source)
