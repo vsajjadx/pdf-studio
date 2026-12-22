@@ -6969,7 +6969,7 @@ def _pdfstudio_translate(value):
     for source, target in _PERSIAN_PREFIXES:
         if value.startswith(source):
             return target + value[len(source):]
-    page_match = re.fullmatch(r"Page (\\d+) / (\\d+)", value)
+    page_match = re.fullmatch(r"Page (\d+) / (\d+)", value)
     if page_match:
         digits = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
         return f"صفحه {page_match.group(1).translate(digits)} از {page_match.group(2).translate(digits)}"
