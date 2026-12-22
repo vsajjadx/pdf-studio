@@ -4054,7 +4054,7 @@ class EditPanel(QFrame):
 
     def _ask_color(self, cur, title):
         c0 = QColor(*[int(v * 255) for v in cur]) if cur else QColor("#ffcc00")
-        c = QColorDialog.getColor(c0, self.window(), title)
+        c = _pdfstudio_choose_color(c0, self.window(), title)
         return (c.redF(), c.greenF(), c.blueF()) if c.isValid() else None
 
     # ---- text ----
@@ -4219,7 +4219,7 @@ class BorderDialog(DarkTitleBarMixin, QDialog):
 
     def _pick(self):
         c0 = QColor(*[int(v * 255) for v in self.color])
-        c = QColorDialog.getColor(c0, self, "Border colour")
+        c = _pdfstudio_choose_color(c0, self, "Border colour")
         if c.isValid():
             self.color = (c.redF(), c.greenF(), c.blueF())
             self.b_col.setIcon(_swatch_icon(self.color, 16))
@@ -6872,6 +6872,8 @@ class Tabs(QObject):
 _PERSIAN_UI = {
     "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
     "Language":"زبان", "Persian":"فارسی", "English":"انگلیسی",
+    "Sat:":"اشباع:", "Val:":"روشنایی:", "Alpha:":"آلفا:",
+
     "every other page":"یک‌درمیان", "no valid pages":"صفحه معتبری انتخاب نشده",
 
 
@@ -7343,6 +7345,17 @@ def _pdfstudio_apply_locale(root, language):
                         source = current
                         obj.tabBar().setTabData(i, Qt.ItemDataRole.UserRole + 73, source)
                     obj.setTabText(i, _pdfstudio_translate(source, language) if rtl else source)
+
+
+def _pdfstudio_choose_color(initial, parent=None, title="Select color"):
+    """Use Qt's own color dialog so its controls can follow the selected UI language."""
+    dialog = QColorDialog(initial, parent)
+    dialog.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog, True)
+    if title:
+        dialog.setWindowTitle(title)
+    if dialog.exec() == QDialog.DialogCode.Accepted:
+        return dialog.selectedColor()
+    return QColor()
 
 
 class _PdfStudioLocaleWatcher(QObject):
