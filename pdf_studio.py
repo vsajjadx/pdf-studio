@@ -6859,6 +6859,17 @@ class Tabs(QObject):
 _PERSIAN_UI = {
     "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
     "Language":"زبان", "Persian":"فارسی", "English":"انگلیسی",
+    "Move":"انتقال", "Exit":"خروج",
+    "Keep running in background (instant open)":"ادامه اجرا در پس‌زمینه (باز شدن فوری)",
+    "Start with Windows":"اجرای خودکار با ویندوز",
+    "⇪ Insert PDF after…":"⇪ درج PDF پس از این صفحه…",
+    "🖨 Print whole document…":"🖨 چاپ کل سند…",
+    "＋ Add blank page after":"＋ افزودن صفحه خالی پس از این صفحه",
+    "↶ Undo":"↶ واگرد", "⟳ Rotate right":"⟳ چرخش به راست",
+    "⟲ Rotate left":"⟲ چرخش به چپ", "⧉ Duplicate":"⧉ تکثیر",
+    "↑ Up":"↑ بالا", "↓ Down":"↓ پایین",
+    "⤒ To the beginning":"⤒ انتقال به ابتدا", "⤓ To the end":"⤓ انتقال به انتها",
+
     "Enter name:":"نام را وارد کنید:", "Enter text:":"متن را وارد کنید:",
     "Input":"ورودی", "Text":"متن", "Number":"عدد",
     "Hue":"فام", "Saturation":"غلظت", "Value":"روشنایی",
@@ -7062,6 +7073,31 @@ def _pdfstudio_translate(value, language=None):
     for source, target in _PERSIAN_PREFIXES:
         if value.startswith(source):
             return target + value[len(source):]
+    page_name = re.fullmatch(r"Page (\d+)", value)
+    if page_name:
+        return "صفحه " + page_name.group(1).translate(digits)
+    what_page = re.fullmatch(r"page (\d+)", value)
+    what_pages = re.fullmatch(r"(\d+) pages", value)
+    what = ("صفحه " + what_page.group(1).translate(digits)) if what_page else (
+        what_pages.group(1).translate(digits) + " صفحه" if what_pages else value)
+    print_action = re.fullmatch(r"🖨 Print (.+)…", value)
+    if print_action:
+        return "🖨 چاپ " + (("کل سند") if print_action.group(1) == "whole document" else what if what != value else print_action.group(1)) + "…"
+    drag_action = re.fullmatch(r"↗ Drag (.+) to Desktop as (PDF|JPG)", value)
+    if drag_action:
+        target = what if what != value else drag_action.group(1)
+        return "↗ کشیدن " + target + " به دسکتاپ به‌صورت " + drag_action.group(2)
+    save_action = re.fullmatch(r"📤 Save (.+) as new PDF…", value)
+    if save_action:
+        target = what if what != value else save_action.group(1)
+        return "📤 ذخیره " + target + " به‌عنوان PDF جدید…"
+    delete_action = re.fullmatch(r"🗑 Delete (.+)", value)
+    if delete_action:
+        target = what if what != value else delete_action.group(1)
+        return "🗑 حذف " + target
+    dpi_match = re.fullmatch(r"(\d+) × (\d+) dpi", value)
+    if dpi_match:
+        return dpi_match.group(1).translate(digits) + " × " + dpi_match.group(2).translate(digits) + " DPI"
     page_match = re.fullmatch(r"Page (\d+) / (\d+)", value)
     if page_match:
         return f"صفحه {page_match.group(1).translate(digits)} از {page_match.group(2).translate(digits)}"
