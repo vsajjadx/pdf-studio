@@ -6859,6 +6859,19 @@ class Tabs(QObject):
 _PERSIAN_UI = {
     "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
     "Language":"زبان", "Persian":"فارسی", "English":"انگلیسی",
+    "Select two or more objects (Shift+click, or drag a box around them) first.":"ابتدا دو شیء یا بیشتر را انتخاب کنید (با Shift+کلیک یا کشیدن کادر انتخاب).",
+    "Set the page rotation back to 0° to edit this page.":"برای ویرایش این صفحه، چرخش آن را به ۰ درجه برگردانید.",
+    "Use Edit → Insert picture layer first.":"ابتدا از مسیر ویرایش ← درج لایه تصویر استفاده کنید.",
+    "In Edit mode, select one text block or picture.":"در حالت ویرایش، یک بلوک متن یا تصویر را انتخاب کنید.",
+    "Save changes to this file?":"تغییرات این فایل ذخیره شوند؟",
+    "No supported file was found.":"فایل پشتیبانی‌شده‌ای پیدا نشد.",
+    "Printer settings":"تنظیمات چاپگر",
+    "Border failed":"خطا در ایجاد کادر", "Edit failed":"خطا در ویرایش",
+    "Shape failed":"خطا در رسم شکل", "Export page failed":"خطا در خروجی گرفتن از صفحه",
+    "Insert picture":"درج تصویر", "Picture layers":"لایه‌های تصویر",
+    "Edit object":"ویرایش شیء", "Save failed":"خطا در ذخیره‌سازی",
+    "Print failed":"خطا در چاپ", "Error":"خطا",
+
     "Bold":"ضخیم", "Italic":"مورب", "Text colour":"رنگ متن",
     "Outline colour":"رنگ خط دور", "Align lines ▾":"هم‌ترازی خطوط ▾",
     "Choose a shape":"انتخاب شکل",
@@ -7063,7 +7076,9 @@ _PDFSTUDIO_LANGUAGE = "en"
 
 _PERSIAN_PREFIXES = (
     ("Sent ", "ارسال شد: "), ("Saved ", "ذخیره شد: "), ("Could not start the PDF engine:", "موتور PDF راه‌اندازی نشد:"),
-    ("Skipped:", "موارد ردشده:"), ("File not found:", "فایل پیدا نشد:"), ("Not a PDF:", "فایل PDF نیست:"),
+    ("Skipped:", "موارد ردشده:"), ("File not found:", "فایل پیدا نشد:"), ("Not a PDF file:", "فایل PDF نیست:"),
+    ("Not a PDF:", "فایل PDF نیست:"),
+    ("Windows refused to apply one or more printer settings, including the selected ", "ویندوز از اعمال یک یا چند تنظیم چاپگر، از جمله مورد انتخاب‌شده، خودداری کرد: "),
 )
 def _pdfstudio_translate(value, language=None):
     if not isinstance(value, str):
@@ -7088,6 +7103,10 @@ def _pdfstudio_translate(value, language=None):
     page_drag = re.fullmatch(r"Drag page (\d+) to the Desktop to create a separate PDF; right-click to choose PDF or JPG\. Files remain available for 7 days\.", value)
     if page_drag:
         return "صفحه " + page_drag.group(1).translate(digits) + " را برای ساخت PDF جداگانه به دسکتاپ بکشید؛ برای انتخاب PDF یا JPG راست‌کلیک کنید. فایل‌ها تا ۷ روز در دسترس می‌مانند."
+    save_question = re.fullmatch(r"Save changes to (.+)\?", value)
+    if save_question:
+        filename = "این فایل" if save_question.group(1) == "this file" else "«" + save_question.group(1) + "»"
+        return "تغییرات " + filename + " ذخیره شوند؟"
     file_count_match = re.fullmatch(r"(Sent|Saved) (\d+) page\(s\) to (.+)", value)
     if file_count_match:
         verb = "ارسال شد" if file_count_match.group(1) == "Sent" else "ذخیره شد"
