@@ -6869,7 +6869,7 @@ _PERSIAN_UI = {
     "Align centre (click again for the text's own alignment)":"وسط‌چین (برای بازگشت به چینش اصلی متن دوباره کلیک کنید)",
     "Align right (click again for the text's own alignment)":"راست‌چین (برای بازگشت به چینش اصلی متن دوباره کلیک کنید)",
 
-    "Sends much less data to the printer so the job starts printing sooner,\\nwith no change in print quality: only the part of each page that has\\ncontent is sent, blank areas are skipped and gray pages go as 8-bit gray.":"ارسال داده بسیار کمتر به چاپگر برای شروع سریع‌تر چاپ؛ کیفیت چاپ تغییر نمی‌کند و فقط بخش‌های دارای محتوا ارسال می‌شوند، نواحی خالی حذف و صفحه‌های خاکستری با عمق ۸ بیت فرستاده می‌شوند.",
+    "Sends much less data to the printer so the job starts printing sooner,\nwith no change in print quality: only the part of each page that has\ncontent is sent, blank areas are skipped and gray pages go as 8-bit gray.":"ارسال داده بسیار کمتر به چاپگر برای شروع سریع‌تر چاپ؛ کیفیت چاپ تغییر نمی‌کند و فقط بخش‌های دارای محتوا ارسال می‌شوند، نواحی خالی حذف و صفحه‌های خاکستری با عمق ۸ بیت فرستاده می‌شوند.",
 
     "Move":"انتقال", "Exit":"خروج",
     "Keep running in background (instant open)":"ادامه اجرا در پس‌زمینه (باز شدن فوری)",
