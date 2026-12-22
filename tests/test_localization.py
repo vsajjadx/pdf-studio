@@ -80,8 +80,8 @@ class PersianLocalizationTests(unittest.TestCase):
         )
         self.assertEqual(
             pdf_studio._pdfstudio_translate(
-                "Sends much less data to the printer so the job starts printing sooner,\\n"
-                "with no change in print quality: only the part of each page that has\\n"
+                "Sends much less data to the printer so the job starts printing sooner,\n"
+                "with no change in print quality: only the part of each page that has\n"
                 "content is sent, blank areas are skipped and gray pages go as 8-bit gray."
             ),
             "ارسال داده بسیار کمتر به چاپگر برای شروع سریع‌تر چاپ؛ کیفیت چاپ تغییر نمی‌کند و فقط بخش‌های دارای محتوا ارسال می‌شوند، نواحی خالی حذف و صفحه‌های خاکستری با عمق ۸ بیت فرستاده می‌شوند."
