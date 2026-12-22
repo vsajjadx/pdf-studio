@@ -7083,13 +7083,13 @@ def _pdfstudio_translate(value, language=None):
     if value.startswith("Sent ") and " page(s) to " in value:
         left, right = value[5:].split(" page(s) to ", 1)
         return left.translate(digits) + " صفحه به " + right + " ارسال شد"
-    now_drag = re.fullmatch(r"Now drag the (.+) to the Desktop to export as (.+)\\.", value)
+    now_drag = re.fullmatch(r"Now drag the (.+) to the Desktop to export as (.+)\.", value)
     if now_drag:
         return "اکنون " + now_drag.group(1) + " را برای خروجی با قالب " + now_drag.group(2) + " به دسکتاپ بکشید."
-    drag_tooltip = re.fullmatch(r"Drag the selected page\\(s\\) to the Desktop now to export as (.+)", value)
+    drag_tooltip = re.fullmatch(r"Drag the selected page\(s\) to the Desktop now to export as (.+)", value)
     if drag_tooltip:
         return "صفحه(های) انتخاب‌شده را برای خروجی با قالب " + drag_tooltip.group(1) + " به دسکتاپ بکشید."
-    drag_done = re.fullmatch(r"Drag accepted: (.+)\\. Export files are kept for 7 days\\.", value)
+    drag_done = re.fullmatch(r"Drag accepted: (.+)\. Export files are kept for 7 days\.", value)
     if drag_done:
         return "رهاسازی پذیرفته شد: " + drag_done.group(1) + ". فایل‌های خروجی تا ۷ روز نگهداری می‌شوند."
     if value == "Printing canceled":
