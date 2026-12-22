@@ -7099,24 +7099,29 @@ def _pdfstudio_translate(value, language=None):
     page_name = re.fullmatch(r"Page (\d+)", value)
     if page_name:
         return "صفحه " + page_name.group(1).translate(digits)
-    what_page = re.fullmatch(r"page (\d+)", value)
-    what_pages = re.fullmatch(r"(\d+) pages", value)
-    what = ("صفحه " + what_page.group(1).translate(digits)) if what_page else (
-        what_pages.group(1).translate(digits) + " صفحه" if what_pages else value)
+    def translate_page_selection(label):
+        one = re.fullmatch(r"page (\d+)", label)
+        many = re.fullmatch(r"(\d+) pages", label)
+        if one:
+            return "صفحه " + one.group(1).translate(digits)
+        if many:
+            return many.group(1).translate(digits) + " صفحه"
+        return label
     print_action = re.fullmatch(r"🖨 Print (.+)…", value)
     if print_action:
-        return "🖨 چاپ " + (("کل سند") if print_action.group(1) == "whole document" else what if what != value else print_action.group(1)) + "…"
+        label = "کل سند" if print_action.group(1) == "whole document" else translate_page_selection(print_action.group(1))
+        return "🖨 چاپ " + label + "…"
     drag_action = re.fullmatch(r"↗ Drag (.+) to Desktop as (PDF|JPG)", value)
     if drag_action:
-        target = what if what != value else drag_action.group(1)
+        target = translate_page_selection(drag_action.group(1))
         return "↗ کشیدن " + target + " به دسکتاپ به‌صورت " + drag_action.group(2)
     save_action = re.fullmatch(r"📤 Save (.+) as new PDF…", value)
     if save_action:
-        target = what if what != value else save_action.group(1)
+        target = translate_page_selection(save_action.group(1))
         return "📤 ذخیره " + target + " به‌عنوان PDF جدید…"
     delete_action = re.fullmatch(r"🗑 Delete (.+)", value)
     if delete_action:
-        target = what if what != value else delete_action.group(1)
+        target = translate_page_selection(delete_action.group(1))
         return "🗑 حذف " + target
     dpi_match = re.fullmatch(r"(\d+) × (\d+) dpi", value)
     if dpi_match:
