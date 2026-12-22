@@ -7180,6 +7180,32 @@ def _pdfstudio_apply_locale(root, language):
                     obj.setTabText(i, _pdfstudio_translate(source) if rtl else source)
 
 
+class _PdfStudioLocaleWatcher(QObject):
+    """Apply the active locale to dialogs and widgets created after startup."""
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.owner = owner
+
+    def _apply(self, widget):
+        try:
+            if widget is None:
+                return
+            root = widget.window()
+            _pdfstudio_apply_locale(root, self.owner._language)
+        except RuntimeError:
+            # A transient dialog may be deleted before the queued callback runs.
+            return
+
+    def eventFilter(self, watched, event):
+        kind = event.type()
+        if isinstance(watched, QWidget):
+            if kind == QEvent.Type.ChildAdded:
+                QTimer.singleShot(0, lambda w=watched: self._apply(w))
+            elif kind == QEvent.Type.Show and watched.isWindow():
+                QTimer.singleShot(0, lambda w=watched: self._apply(w))
+        return False
+
+
 class Main(DarkTitleBarMixin, QMainWindow):
     def __init__(self):
         super().__init__()
@@ -7246,11 +7272,13 @@ class Main(DarkTitleBarMixin, QMainWindow):
 
     def _init_language(self):
         self._language = self._settings.value("ui/language", "en")
+        if self._language not in ("fa", "en"):
+            self._language = "en"
         QApplication.setLayoutDirection(Qt.LayoutDirection.RightToLeft if self._language == "fa" else Qt.LayoutDirection.LeftToRight)
-        self._language_timer = QTimer(self)
-        self._language_timer.setInterval(350)
-        self._language_timer.timeout.connect(self._refresh_localized_windows)
-        self._language_timer.start()
+        self._locale_watcher = _PdfStudioLocaleWatcher(self)
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self._locale_watcher)
         self._refresh_localized_windows()
 
     def _refresh_localized_windows(self):
