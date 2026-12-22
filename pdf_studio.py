@@ -6858,6 +6858,30 @@ class Tabs(QObject):
 # ============================================================================
 _PERSIAN_UI = {
     "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
+    "Apply zoom / move / rotation to:":"اعمال بزرگ‌نمایی / جابه‌جایی / چرخش روی:",
+    "Both sides of the sheet. Needs a printer with automatic duplex.":"هر دو روی کاغذ؛ نیازمند چاپگر با چاپ دوروی خودکار.",
+    "Copy from the source page to that page and every second printed page after it.":"کپی از صفحه مبدأ روی آن صفحه و سپس یک‌درمیان صفحه‌های چاپی.",
+    "Copy from the source page to the page numbers entered here.":"کپی از صفحه مبدأ روی شماره صفحه‌های واردشده.",
+    "Copy the adjustment from one source page to every other page or a custom page list.":"کپی تنظیمات از یک صفحه مبدأ به تمام صفحه‌ها یا فهرست دلخواه.",
+    "Enter PDF page numbers or ranges, for example: 1, 3, 5-8.":"شماره یا بازه صفحه‌های PDF را وارد کنید؛ برای نمونه: ۱، ۳، ۵-۸.",
+    "Font of the selected text (blank = the text's own font)":"قلم متن انتخاب‌شده (خالی = قلم اصلی متن)",
+    "Print in grayscale (black and white); also changes the preview.":"چاپ سیاه‌وسفید؛ پیش‌نمایش نیز تغییر می‌کند.",
+    "Remember zoom, move and rotation independently for each PDF page.":"ذخیره جداگانه بزرگ‌نمایی، جابه‌جایی و چرخش برای هر صفحه PDF.",
+    "Select the PDF page whose preview adjustment you are editing.":"صفحه PDF را برای ویرایش تنظیمات پیش‌نمایش انتخاب کنید.",
+    "Zoom, move and rotation affect every page in this print job.":"بزرگ‌نمایی، جابه‌جایی و چرخش روی تمام صفحه‌های این کار چاپ اعمال می‌شود.",
+    "Turn the sheet over on its left / right edge.":"برگرداندن کاغذ از لبه چپ / راست.",
+    "Turn the sheet over on its top / bottom edge.":"برگرداندن کاغذ از لبه بالا / پایین.",
+    "Width × Height:":"عرض × ارتفاع:", "Custom pages:":"صفحه‌های دلخواه:",
+    "e.g. 1, 3, 5-8":"مثلاً ۱، ۳، ۵-۸", "e.g. 1-3, 5, 8-":"مثلاً ۱-۳، ۵، ۸-",
+    "BYPASS TRAY":"سینی دستی", "AUTO":"خودکار", "GRAY SCALE":"سیاه‌وسفید",
+    "SAVE TONER":"صرفه‌جویی در تونر", "COMPRESS":"فشرده‌سازی", "RIGHT":"راست",
+    "Default":"پیش‌فرض", "PDFs and pictures":"فایل‌های PDF و تصاویر", "All files":"همه فایل‌ها",
+    "Insert PDF after…":"درج PDF پس از…", "＋ Add blank page after":"＋ افزودن صفحه خالی پس از این صفحه",
+    "🖨 Print":"🖨 چاپ", "🖨 Print whole document…":"🖨 چاپ کل سند…",
+    "↶ Undo":"↶ واگرد", "⟲ Rotate left":"⟲ چرخش به چپ", "⟳ Rotate right":"⟳ چرخش به راست",
+    "⤒ To the beginning":"⤒ انتقال به ابتدا", "⤓ To the end":"⤓ انتقال به انتها",
+    "⧉ Duplicate":"⧉ تکثیر", "↑ Up":"↑ بالا", "↓ Down":"↓ پایین",
+
     "Language":"زبان", "Persian":"فارسی", "English":"انگلیسی", "Open…":"باز کردن…",
     "Open PDF…":"باز کردن PDF…", "Open PDF":"باز کردن PDF", "Save":"ذخیره", "Save As…":"ذخیره با نام…",
     "Print…":"چاپ…", "Print":"چاپ", "Combine…":"ترکیب…", "Combine":"ترکیب",
@@ -6969,6 +6993,28 @@ def _pdfstudio_apply_locale(root, language):
         elif isinstance(obj, QWidget):
             if isinstance(obj, (QPlainTextEdit,)):
                 continue
+            if isinstance(obj, QMenu):
+                current = obj.title()
+                source = obj.property("_pdfstudio_source_title")
+                if source is None or current != _pdfstudio_translate(source):
+                    source = current
+                    obj.setProperty("_pdfstudio_source_title", source)
+                obj.setTitle(_pdfstudio_translate(source) if rtl else source)
+            if isinstance(obj, QGroupBox):
+                current = obj.title()
+                source = obj.property("_pdfstudio_source_title")
+                if source is None or current != _pdfstudio_translate(source):
+                    source = current
+                    obj.setProperty("_pdfstudio_source_title", source)
+                obj.setTitle(_pdfstudio_translate(source) if rtl else source)
+            if obj.isWindow():
+                current = obj.windowTitle()
+                source = obj.property("_pdfstudio_source_window_title")
+                if source is None or current != _pdfstudio_translate(source):
+                    source = current
+                    obj.setProperty("_pdfstudio_source_window_title", source)
+                if source:
+                    obj.setWindowTitle(_pdfstudio_translate(source) if rtl else source)
             if hasattr(obj, "text") and callable(obj.text) and hasattr(obj, "setText"):
                 try:
                     current = obj.text()
@@ -7722,6 +7768,7 @@ def _report_exception(exc_type, exc, tb):
 if __name__ == "__main__":
     sys.excepthook = _report_exception
     _set_app_user_model_id()
+    QApplication.setAttribute(Qt.ApplicationAttribute.AA_DontUseNativeDialogs, True)
     app = QApplication(sys.argv)
     app.setApplicationName("PDF Studio")
     app.setWindowIcon(app_icon())
