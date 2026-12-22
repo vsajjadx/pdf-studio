@@ -43,7 +43,9 @@ class PersianLocalizationTests(unittest.TestCase):
         layout = dialog.layout()
         layout.addWidget(edit)
 
-        pdf_studio._pdfstudio_apply_locale(dialog, "fa")
+        self.main._set_language("fa")
+        dialog.show()
+        self.app.processEvents()
         self.assertEqual(dialog.layoutDirection(), Qt.LayoutDirection.RightToLeft)
         self.assertEqual(dialog.windowTitle(), "کادر صفحه")
         self.assertEqual(dialog.findChild(QGroupBox).title(), "اعمال روی")
@@ -55,7 +57,8 @@ class PersianLocalizationTests(unittest.TestCase):
         self.assertEqual(dialog.st.itemText(0), "پیوسته")
         self.assertEqual(edit.text(), r"C:\Users\Test User\report.pdf")
 
-        pdf_studio._pdfstudio_apply_locale(dialog, "en")
+        self.main._set_language("en")
+        self.app.processEvents()
         self.assertEqual(dialog.windowTitle(), "Page border")
         self.assertEqual(dialog.r_cur.text(), "This page (page 3)")
         self.assertEqual(dialog.r_all.text(), "All pages (8)")
