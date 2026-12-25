@@ -2573,7 +2573,7 @@ class PrintDialog(DarkTitleBarMixin, QDialog):
         if scope in ("page", "selected"):
             if previous not in ("page", "selected") and not self._restoring_preferences:
                 self._page_adjustment_base = self._read_adjustment()
-            self.lbl_adjust_page.setText("Page to adjust:" if scope == "page" else "Copy from page:")
+            self.lbl_adjust_page.setText(_pdfstudio_translate("Page to adjust:" if scope == "page" else "Copy from page:"))
             self.lbl_adjust_page.setVisible(True)
             self.cb_adjust_page.setVisible(True)
             self.w_adjust_pattern.setVisible(scope == "selected")
@@ -3056,7 +3056,7 @@ class PrintDialog(DarkTitleBarMixin, QDialog):
         self.ed_range.setStyleSheet("border:1px solid #D7373F" if bad and self.rb_range.isChecked() else "")
         if bad:
             self.lbl_pv.setPixmap(QPixmap())
-            self.lbl_pv.setText("Invalid page range")
+            self.lbl_pv.setText(_pdfstudio_translate("Invalid page range"))
             self.lbl_info.setText("")
             self.bt_prev.setEnabled(False)
             self.bt_next.setEnabled(False)
@@ -3112,7 +3112,7 @@ class PrintDialog(DarkTitleBarMixin, QDialog):
             self._eff_pct = cells[focus_idx][2][2] / fit_cells[focus_idx][2][2] * 100.0
         except (ZeroDivisionError, IndexError):
             self._eff_pct = 100.0
-        self.lbl_zoom.setText(f"{round(self._eff_pct)}%")
+        self.lbl_zoom.setText(_pdfstudio_translate(f"{round(self._eff_pct)}%"))
 
         # 1) render the flat sheet into its own image
         paper = QImage(max(1, round(pw * k)), max(1, round(ph * k)), QImage.Format.Format_ARGB32_Premultiplied)
@@ -3175,13 +3175,26 @@ class PrintDialog(DarkTitleBarMixin, QDialog):
             self.lbl_pv.set_frame(None)
 
         rng = f"{sheet[0] + 1}" + (f"–{sheet[-1] + 1}" if len(sheet) > 1 else "")
-        info = f"Sheet {self.pv + 1} / {len(grp)}  •  page(s) {rng}\n{paper_label} {'landscape' if ls else 'portrait'}"
-        if duplex != "none":
-            info += f"\nsheet {self.pv // 2 + 1}, {'front' if self.pv % 2 == 0 else 'back'}"
-        if self._adjust_scope() == "page" and focus_page is not None:
-            info += f"\nadjusting page {focus_page + 1}"
-        elif self._adjust_scope() == "selected" and focus_page is not None:
-            info += f"\ncopying page {focus_page + 1} to {self._adjust_target_summary()}"
+        if _PDFSTUDIO_LANGUAGE == "fa":
+            digits = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+            paper_fa = paper_label.translate(digits).replace(" mm", " میلی‌متر")
+            info = f"برگ {self.pv + 1} از {len(grp)}  •  صفحه‌ها {rng.translate(digits)}\n{paper_fa} {'افقی' if ls else 'عمودی'}"
+            if duplex != "none":
+                info += f"\nبرگ {self.pv // 2 + 1}، {'روی جلو' if self.pv % 2 == 0 else 'روی پشت'}".translate(digits)
+            if self._adjust_scope() == "page" and focus_page is not None:
+                info += f"\nتنظیم صفحه {focus_page + 1}".translate(digits)
+            elif self._adjust_scope() == "selected" and focus_page is not None:
+                info += f"\nکپی صفحه {focus_page + 1} به {_pdfstudio_translate(self._adjust_target_summary())}".translate(digits)
+        else:
+            info = f"Sheet {self.pv + 1} / {len(grp)}  •  page(s) {rng}\n{paper_label} {'landscape' if ls else 'portrait'}"
+            if duplex != "none":
+                info += f"\nsheet {self.pv // 2 + 1}, {'front' if self.pv % 2 == 0 else 'back'}"
+            if self._adjust_scope() == "page" and focus_page is not None:
+                info += f"\nadjusting page {focus_page + 1}"
+            elif self._adjust_scope() == "selected" and focus_page is not None:
+                info += f"\ncopying page {focus_page + 1} to {self._adjust_target_summary()}"
+        if _PDFSTUDIO_LANGUAGE == "fa":
+            info = info.translate(digits)
         self.lbl_info.setText(info)
 
 
@@ -4041,7 +4054,7 @@ class EditPanel(QFrame):
 
     def _ask_color(self, cur, title):
         c0 = QColor(*[int(v * 255) for v in cur]) if cur else QColor("#ffcc00")
-        c = QColorDialog.getColor(c0, self.window(), title)
+        c = _pdfstudio_choose_color(c0, self.window(), title)
         return (c.redF(), c.greenF(), c.blueF()) if c.isValid() else None
 
     # ---- text ----
@@ -4107,7 +4120,7 @@ class EditPanel(QFrame):
     # ---- shapes ----
     def choose_shape(self, kind, label):
         self._kind = kind
-        self.b_shape.setText(label)
+        self.b_shape.setText(_pdfstudio_translate(label))
         self.b_shape.setIcon(_shape_icon(kind, T["TEXT"]))
         if self.b_shape.isChecked():
             self.tool_changed.emit(kind)
@@ -4206,7 +4219,7 @@ class BorderDialog(DarkTitleBarMixin, QDialog):
 
     def _pick(self):
         c0 = QColor(*[int(v * 255) for v in self.color])
-        c = QColorDialog.getColor(c0, self, "Border colour")
+        c = _pdfstudio_choose_color(c0, self, "Border colour")
         if c.isValid():
             self.color = (c.redF(), c.greenF(), c.blueF())
             self.b_col.setIcon(_swatch_icon(self.color, 16))
@@ -5536,7 +5549,7 @@ class DocTab(QWidget):
                 out.insert_pdf(self.doc, from_page=r, to_page=r)
             out.save(p, garbage=3, deflate=True)
             out.close()
-            self.main.statusBar().showMessage(f"Saved {len(rows)} page(s) to {p}", 6000)
+            self.main.statusBar().showMessage(_pdfstudio_translate(f"Saved {len(rows)} page(s) to {p}"), 6000)
         except Exception as e:
             QMessageBox.warning(self.main, "Save failed", str(e))
 
@@ -5553,10 +5566,10 @@ class DocTab(QWidget):
         self.thumbs.export_drag_index = index
         what = "page" if len(indexes) == 1 else f"{len(indexes)} selected pages"
         self.main.statusBar().showMessage(
-            f"Now drag the {what} to the Desktop to export as {file_format.upper()}.", 8000)
+            _pdfstudio_translate(f"Now drag the {what} to the Desktop to export as {file_format.upper()}."), 8000)
         for row in indexes:
             self.labels[row].setToolTip(
-                f"Drag the selected page(s) to the Desktop now to export as {file_format.upper()}")
+                _pdfstudio_translate(f"Drag the selected page(s) to the Desktop now to export as {file_format.upper()}"))
 
     def _clear_armed_export(self):
         pending = self._armed_export_format
@@ -5634,7 +5647,7 @@ class DocTab(QWidget):
             if result != Qt.DropAction.IgnoreAction:
                 names = ", ".join(os.path.basename(path) for path in paths)
                 self.main.statusBar().showMessage(
-                    f"Drag accepted: {names}. Export files are kept for 7 days.", 7000)
+                    _pdfstudio_translate(f"Drag accepted: {names}. Export files are kept for 7 days."), 7000)
         except Exception as e:
             # Failed exports are not useful to a drop target, so clean them immediately.
             shutil.rmtree(temp_dir, ignore_errors=True)
@@ -6852,6 +6865,528 @@ class Tabs(QObject):
         self.bar.setTabToolTip(i, text)
 
 
+
+# ============================================================================
+#  PERSIAN / ENGLISH UI LOCALIZATION
+# ============================================================================
+_PERSIAN_UI = {
+    "File":"فایل", "Pages":"صفحه‌ها", "Edit":"ویرایش", "View":"نمایش", "Tools":"ابزارها",
+    "Language":"زبان", "Persian":"فارسی", "English":"انگلیسی",
+    "Hue:":"فام:", "Sat:":"اشباع:", "Val:":"روشنایی:",
+    "Red:":"قرمز:", "Green:":"سبز:", "Blue:":"آبی:", "Alpha:":"آلفا:",
+    "Basic colors:":"رنگ‌های پایه:", "Custom colors:":"رنگ‌های دلخواه:",
+    "Current color:":"رنگ فعلی:", "HTML:":"کد HTML:",
+    "Select Color":"انتخاب رنگ",
+
+    "Sat:":"اشباع:", "Val:":"روشنایی:", "Alpha:":"آلفا:",
+
+    "every other page":"یک‌درمیان", "no valid pages":"صفحه معتبری انتخاب نشده",
+
+
+    "Format paragraph":"قالب‌بندی پاراگراف", "Edit picture":"ویرایش تصویر",
+    "Underline":"زیرخط‌دار", "Text box width":"عرض کادر متن",
+    "Paragraph alignment":"تراز پاراگراف",
+    "Auto":"خودکار", "Left":"چپ", "Centre":"وسط", "Right":"راست",
+    "Justify":"تراز دوطرفه",
+    "Insert continuation pages if the paragraph overflows":"در صورت سرریز پاراگراف، صفحه‌های ادامه درج شوند",
+    "Brightness":"روشنایی", "Contrast":"کنتراست", "Saturation":"اشباع رنگ",
+    "Crop left":"برش از چپ", "Crop right":"برش از راست",
+    "Crop top":"برش از بالا", "Crop bottom":"برش از پایین",
+    "Clockwise rotation":"چرخش ساعت‌گرد", "Flip horizontally":"برگرداندن افقی",
+    "Text cannot fit at this width and font size.":"متن با این عرض و اندازه قلم در صفحه جا نمی‌شود.",
+    "A paragraph exceeds 1000 pages. Split it into sections.":"پاراگراف از ۱۰۰۰ صفحه بیشتر شده است؛ آن را به چند بخش تقسیم کنید.",
+
+    "Select two or more objects (Shift+click, or drag a box around them) first.":"ابتدا دو شیء یا بیشتر را انتخاب کنید (با Shift+کلیک یا کشیدن کادر انتخاب).",
+    "Set the page rotation back to 0° to edit this page.":"برای ویرایش این صفحه، چرخش آن را به ۰ درجه برگردانید.",
+    "Use Edit → Insert picture layer first.":"ابتدا از مسیر ویرایش ← درج لایه تصویر استفاده کنید.",
+    "In Edit mode, select one text block or picture.":"در حالت ویرایش، یک بلوک متن یا تصویر را انتخاب کنید.",
+    "Save changes to this file?":"تغییرات این فایل ذخیره شوند؟",
+    "No supported file was found.":"فایل پشتیبانی‌شده‌ای پیدا نشد.",
+    "Printer settings":"تنظیمات چاپگر",
+    "Border failed":"خطا در ایجاد کادر", "Edit failed":"خطا در ویرایش",
+    "Shape failed":"خطا در رسم شکل", "Export page failed":"خطا در خروجی گرفتن از صفحه",
+    "Insert picture":"درج تصویر", "Picture layers":"لایه‌های تصویر",
+    "Edit object":"ویرایش شیء", "Save failed":"خطا در ذخیره‌سازی",
+    "Print failed":"خطا در چاپ", "Error":"خطا",
+
+    "Bold":"ضخیم", "Italic":"مورب", "Text colour":"رنگ متن",
+    "Outline colour":"رنگ خط دور", "Align lines ▾":"هم‌ترازی خطوط ▾",
+    "Choose a shape":"انتخاب شکل",
+    "Open this printer's own driver settings (paper source, quality, color…)":"باز کردن تنظیمات اختصاصی درایور این چاپگر (منبع کاغذ، کیفیت، رنگ…)",
+    "Requests the printer's Draft mode and 150 dpi output; the driver must support Draft mode.":"درخواست حالت پیش‌نویس چاپگر و خروجی ۱۵۰ نقطه در اینچ؛ درایور چاپگر باید از حالت پیش‌نویس پشتیبانی کند.",
+    "Percentage relative to \"Fit\" — changing it updates the preview immediately and selects Custom Scale.":"درصد نسبت به «متناسب با صفحه»؛ با تغییر آن پیش‌نمایش فوراً به‌روز و مقیاس دلخواه انتخاب می‌شود.",
+    "Align left (click again for the text's own alignment)":"چپ‌چین (برای بازگشت به چینش اصلی متن دوباره کلیک کنید)",
+    "Align centre (click again for the text's own alignment)":"وسط‌چین (برای بازگشت به چینش اصلی متن دوباره کلیک کنید)",
+    "Align right (click again for the text's own alignment)":"راست‌چین (برای بازگشت به چینش اصلی متن دوباره کلیک کنید)",
+
+    "Sends much less data to the printer so the job starts printing sooner,\nwith no change in print quality: only the part of each page that has\ncontent is sent, blank areas are skipped and gray pages go as 8-bit gray.":"ارسال داده بسیار کمتر به چاپگر برای شروع سریع‌تر چاپ؛ کیفیت چاپ تغییر نمی‌کند و فقط بخش‌های دارای محتوا ارسال می‌شوند، نواحی خالی حذف و صفحه‌های خاکستری با عمق ۸ بیت فرستاده می‌شوند.",
+
+    "Move":"انتقال", "Exit":"خروج",
+    "Keep running in background (instant open)":"ادامه اجرا در پس‌زمینه (باز شدن فوری)",
+    "Start with Windows":"اجرای خودکار با ویندوز",
+    "⇪ Insert PDF after…":"⇪ درج PDF پس از این صفحه…",
+    "🖨 Print whole document…":"🖨 چاپ کل سند…",
+    "＋ Add blank page after":"＋ افزودن صفحه خالی پس از این صفحه",
+    "↶ Undo":"↶ واگرد", "⟳ Rotate right":"⟳ چرخش به راست",
+    "⟲ Rotate left":"⟲ چرخش به چپ", "⧉ Duplicate":"⧉ تکثیر",
+    "↑ Up":"↑ بالا", "↓ Down":"↓ پایین",
+    "⤒ To the beginning":"⤒ انتقال به ابتدا", "⤓ To the end":"⤓ انتقال به انتها",
+
+    "Enter name:":"نام را وارد کنید:", "Enter text:":"متن را وارد کنید:",
+    "Input":"ورودی", "Text":"متن", "Number":"عدد",
+    "Hue":"فام", "Saturation":"اشباع رنگ", "Value":"روشنایی",
+    "Red":"قرمز", "Green":"سبز", "Blue":"آبی", "Alpha channel":"کانال آلفا",
+    "Basic colors":"رنگ‌های پایه", "Custom colors":"رنگ‌های دلخواه",
+    "Add to Custom Colors":"افزودن به رنگ‌های دلخواه",
+    "Pick Screen Color":"انتخاب رنگ از صفحه", "Select color":"انتخاب رنگ",
+    "Current color":"رنگ فعلی", "HTML":"کد HTML",
+    "Delete page":"حذف صفحه", "Undo":"واگرد", "Redo":"ازنو",
+    "Page border":"کادر صفحه", "Picture layers":"لایه‌های تصویر",
+    "This page (page 1)":"این صفحه (صفحه ۱)",
+
+    "Open":"باز کردن", "Save":"ذخیره", "Look in:":"نشانی:",
+    "File name:":"نام فایل:", "Files of type:":"نوع فایل:", "File type:":"نوع فایل:",
+    "All files (*)":"همه فایل‌ها (*)", "Directory:":"پوشه:", "Folder:":"پوشه:",
+    "Create New Folder":"ایجاد پوشه جدید", "New Folder":"پوشه جدید",
+    "Name":"نام", "Date Modified":"تاریخ ویرایش", "Date modified":"تاریخ ویرایش",
+    "Type":"نوع", "Size":"اندازه", "Home":"خانه", "Computer":"رایانه",
+    "Recent":"اخیر", "Recent Files":"فایل‌های اخیر", "This PC":"این رایانه",
+    "Network":"شبکه", "Desktop":"میزکار", "Documents":"اسناد", "Downloads":"دریافت‌ها",
+    "Pictures":"تصاویر", "Close":"بستن", "Yes":"بله", "No":"خیر",
+    "Discard":"نادیده گرفتن تغییرات", "Save changes":"ذخیره تغییرات",
+    "Save changes?":"تغییرات ذخیره شوند؟", "Apply to":"اعمال روی",
+    "This page":"این صفحه", "All pages":"همه صفحه‌ها", "Ctrl + O":"Ctrl + O",
+    "/ 0":"/ ۰", "Line":"خط", "Fill":"رنگ زمینه", "Shapes":"شکل‌ها", "Text":"متن",
+    "Colour":"رنگ", "Colour…":"رنگ…", "Thickness":"ضخامت",
+    "Copies:":"تعداد نسخه:", "Orientation:":"جهت صفحه:", "Source:":"منبع:",
+    "Type:":"نوع:", "Size:":"اندازه:", "Font size":"اندازه قلم",
+    "SAVE TONER":"صرفه‌جویی در تونر", "COMPRESS":"فشرده‌سازی", "GRAY SCALE":"سیاه‌وسفید",
+    "RIGHT":"راست", "UP":"بالا", "Reset view":"بازنشانی نما",
+    "Open this printer's own driver settings ":"باز کردن تنظیمات اختصاصی درایور این چاپگر ",
+    "Print in grayscale (black and white); also changes the preview.":"چاپ سیاه‌وسفید؛ پیش‌نمایش نیز تغییر می‌کند.",
+    "Remember zoom, move and rotation independently for each PDF page.":"ذخیره جداگانه بزرگ‌نمایی، جابه‌جایی و چرخش برای هر صفحه PDF.",
+    "Zoom, move and rotation affect every page in this print job.":"بزرگ‌نمایی، جابه‌جایی و چرخش روی تمام صفحه‌های این کار چاپ اعمال می‌شود.",
+    "Select the PDF page whose preview adjustment you are editing.":"صفحه PDF را برای ویرایش تنظیمات پیش‌نمایش انتخاب کنید.",
+    "Copy the adjustment from one source page to every other page or a custom page list.":"کپی تنظیمات از یک صفحه مبدأ به تمام صفحه‌ها یا فهرست دلخواه.",
+    "Copy from the source page to that page and every second printed page after it.":"کپی از صفحه مبدأ روی آن صفحه و سپس یک‌درمیان صفحه‌های چاپی.",
+    "Copy from the source page to the page numbers entered here.":"کپی از صفحه مبدأ روی شماره صفحه‌های واردشده.",
+    "Both sides of the sheet. Needs a printer with automatic duplex.":"هر دو روی کاغذ؛ نیازمند چاپگر با چاپ دوروی خودکار.",
+    "Turn the sheet over on its left / right edge.":"برگرداندن کاغذ از لبه چپ / راست.",
+    "Turn the sheet over on its top / bottom edge.":"برگرداندن کاغذ از لبه بالا / پایین.",
+    "Enter PDF page numbers or ranges, for example: 1, 3, 5-8.":"شماره یا بازه صفحه‌های PDF را وارد کنید؛ برای نمونه: ۱، ۳، ۵-۸.",
+    "e.g. 1-3, 5, 8-":"مثلاً ۱-۳، ۵، ۸-", "e.g. 1, 3, 5-8":"مثلاً ۱، ۳، ۵-۸",
+    "for example 1-3, 5, 8-":"برای نمونه ۱-۳، ۵، ۸-",
+    "Rotate image left 90°":"چرخاندن تصویر ۹۰ درجه به چپ",
+    "Rotate image right 90°":"چرخاندن تصویر ۹۰ درجه به راست",
+    "Font of the selected text (blank = the text's own font)":"قلم متن انتخاب‌شده (خالی = قلم اصلی متن)",
+    "Space between the lines, as a multiple of the font size":"فاصله خطوط بر اساس اندازه قلم",
+    "Requests the printer's Draft mode and 150 dpi output; ":"درخواست حالت پیش‌نویس چاپگر و خروجی ۱۵۰ نقطه در اینچ؛ ",
+    "Could not open this printer's settings window.":"پنجره تنظیمات چاپگر باز نشد.",
+    "Could not start the printer.":"چاپگر راه‌اندازی نشد.",
+    "No printer is installed.":"هیچ چاپگری نصب نشده است.",
+    "Nothing could be combined.":"هیچ فایلی برای ترکیب وجود ندارد.",
+    "Invalid page range":"محدوده صفحه نامعتبر است",
+    "Can't delete every page.":"نمی‌توان همه صفحه‌ها را حذف کرد.",
+    "Done editing":"پایان ویرایش", "Edit PDF":"ویرایش PDF",
+    "Visible picture layers":"لایه‌های تصویر قابل مشاهده", "Picture layers":"لایه‌های تصویر",
+    "Edit object":"ویرایش شیء", "Insert picture":"درج تصویر",
+    "Picture layers…":"لایه‌های تصویر…", "Page border":"کادر صفحه",
+
+    "Page":"صفحه", "Page x / n":"صفحه x از n", "Auto portrait/landscape":"عمودی/افقی خودکار",
+    "Copy from page:":"کپی از صفحه:", "Page to adjust:":"صفحه برای تنظیم:",
+
+    "Add PDF Studio to Explorer?\n\nIt will appear in 'Open with' and in the right-click menu of PDFs, and any older version is replaced.":"PDF Studio به اکسپلورر اضافه شود؟\n\nدر منوی «باز کردن با» و منوی راست‌کلیک فایل‌های PDF نمایش داده می‌شود و نسخه قدیمی جایگزین خواهد شد.",
+    "Done. Select PDFs/images in Explorer → right-click → Combine (PDF Studio).\nTo make it the default PDF app: Settings > Apps > Default apps > PDF Studio.\n(Windows 11: under 'Show more options' / Shift+F10)":"انجام شد. فایل‌های PDF یا تصویر را در اکسپلورر انتخاب کنید، راست‌کلیک کنید و «ترکیب (PDF Studio)» را بزنید.\nبرای برنامه پیش‌فرض PDF: تنظیمات > برنامه‌ها > برنامه‌های پیش‌فرض > PDF Studio.\n(در ویندوز ۱۱: گزینه «نمایش گزینه‌های بیشتر» یا Shift+F10)",
+
+    "⚙ Settings…":"⚙ تنظیمات…", "Settings":"تنظیمات", "UP":"بالا",
+    "fit":"متناسب با صفحه", "actual":"اندازه واقعی", "custom":"دلخواه",
+    "dpi":"نقطه در اینچ", "100%":"۱۰۰٪", " %":"٪",
+    "Add a frame around one page or all pages":"افزودن کادر دور یک یا همه صفحه‌ها",
+    "Auto portrait/landscape":"عمودی/افقی خودکار",
+    "Font size":"اندازه قلم", "Fonts":"قلم‌ها", "Move":"جابه‌جایی", "Delete":"حذف",
+    "Rotate image left 90°":"چرخاندن تصویر ۹۰ درجه به چپ",
+    "Rotate image right 90°":"چرخاندن تصویر ۹۰ درجه به راست",
+    "Requests the printer's Draft mode and 150 dpi output; ":"درخواست حالت پیش‌نویس چاپگر و خروجی ۱۵۰ نقطه در اینچ؛ ",
+    "Sends much less data to the printer so the job starts printing sooner,\n":"ارسال داده کمتر به چاپگر برای شروع سریع‌تر چاپ،\n",
+    "Percentage relative to \\": "درصد نسبت به \\",
+
+    "Add a frame around one page or all pages":"افزودن کادر دور یک یا همه صفحه‌ها",
+    "Space between the lines, as a multiple of the font size":"فاصله خطوط بر اساس اندازه قلم",
+    "Not a PDF:":"این فایل PDF نیست:", "Windows refused to apply one or more printer settings, including the selected ":"ویندوز از اعمال یک یا چند تنظیم چاپگر، از جمله مورد انتخاب‌شده، خودداری کرد: ",
+    "Untitled":"بدون عنوان", "PDF reader and editor":"PDF خوان و ویرایشگر",
+    "left/right edge":"لبه چپ/راست", "for example 1-3, 5, 8-":"برای نمونه ۱-۳، ۵، ۸-",
+
+    "Apply zoom / move / rotation to:":"اعمال بزرگ‌نمایی / جابه‌جایی / چرخش روی:",
+    "Both sides of the sheet. Needs a printer with automatic duplex.":"هر دو روی کاغذ؛ نیازمند چاپگر با چاپ دوروی خودکار.",
+    "Copy from the source page to that page and every second printed page after it.":"کپی از صفحه مبدأ روی آن صفحه و سپس یک‌درمیان صفحه‌های چاپی.",
+    "Copy from the source page to the page numbers entered here.":"کپی از صفحه مبدأ روی شماره صفحه‌های واردشده.",
+    "Copy the adjustment from one source page to every other page or a custom page list.":"کپی تنظیمات از یک صفحه مبدأ به تمام صفحه‌ها یا فهرست دلخواه.",
+    "Enter PDF page numbers or ranges, for example: 1, 3, 5-8.":"شماره یا بازه صفحه‌های PDF را وارد کنید؛ برای نمونه: ۱، ۳، ۵-۸.",
+    "Font of the selected text (blank = the text's own font)":"قلم متن انتخاب‌شده (خالی = قلم اصلی متن)",
+    "Print in grayscale (black and white); also changes the preview.":"چاپ سیاه‌وسفید؛ پیش‌نمایش نیز تغییر می‌کند.",
+    "Remember zoom, move and rotation independently for each PDF page.":"ذخیره جداگانه بزرگ‌نمایی، جابه‌جایی و چرخش برای هر صفحه PDF.",
+    "Select the PDF page whose preview adjustment you are editing.":"صفحه PDF را برای ویرایش تنظیمات پیش‌نمایش انتخاب کنید.",
+    "Zoom, move and rotation affect every page in this print job.":"بزرگ‌نمایی، جابه‌جایی و چرخش روی تمام صفحه‌های این کار چاپ اعمال می‌شود.",
+    "Turn the sheet over on its left / right edge.":"برگرداندن کاغذ از لبه چپ / راست.",
+    "Turn the sheet over on its top / bottom edge.":"برگرداندن کاغذ از لبه بالا / پایین.",
+    "Width × Height:":"عرض × ارتفاع:", "Custom pages:":"صفحه‌های دلخواه:",
+    "e.g. 1, 3, 5-8":"مثلاً ۱، ۳، ۵-۸", "e.g. 1-3, 5, 8-":"مثلاً ۱-۳، ۵، ۸-",
+    "BYPASS TRAY":"سینی دستی", "AUTO":"خودکار", "GRAY SCALE":"سیاه‌وسفید",
+    "SAVE TONER":"صرفه‌جویی در تونر", "COMPRESS":"فشرده‌سازی", "RIGHT":"راست",
+    "Default":"پیش‌فرض", "PDFs and pictures":"فایل‌های PDF و تصاویر", "All files":"همه فایل‌ها",
+    "Insert PDF after…":"درج PDF پس از…", "＋ Add blank page after":"＋ افزودن صفحه خالی پس از این صفحه",
+    "🖨 Print":"🖨 چاپ", "🖨 Print whole document…":"🖨 چاپ کل سند…",
+    "↶ Undo":"↶ واگرد", "⟲ Rotate left":"⟲ چرخش به چپ", "⟳ Rotate right":"⟳ چرخش به راست",
+    "⤒ To the beginning":"⤒ انتقال به ابتدا", "⤓ To the end":"⤓ انتقال به انتها",
+    "⧉ Duplicate":"⧉ تکثیر", "↑ Up":"↑ بالا", "↓ Down":"↓ پایین",
+
+    "Language":"زبان", "Persian":"فارسی", "English":"انگلیسی", "Open…":"باز کردن…",
+    "Open PDF…":"باز کردن PDF…", "Open PDF":"باز کردن PDF", "Save":"ذخیره", "Save As…":"ذخیره با نام…",
+    "Print…":"چاپ…", "Print":"چاپ", "Combine…":"ترکیب…", "Combine":"ترکیب",
+    "Combine PDFs and pictures":"ترکیب فایل‌های PDF و تصاویر", "Add blank page":"افزودن صفحه خالی",
+    "Insert PDF…":"درج PDF…", "Rotate":"چرخاندن", "Undo":"واگرد", "Redo":"ازنو",
+    "Insert picture…":"درج تصویر…", "Insert picture":"درج تصویر", "Insert picture layer…":"درج لایه تصویر…",
+    "Picture layers…":"لایه‌های تصویر…", "Picture layers":"لایه‌های تصویر",
+    "Format paragraph / edit picture…":"قالب‌بندی پاراگراف / ویرایش تصویر…", "Edit PDF":"ویرایش PDF",
+    "Done editing":"پایان ویرایش", "Zoom in":"بزرگ‌نمایی", "Zoom out":"کوچک‌نمایی",
+    "Next tab":"زبانه بعدی", "Previous tab":"زبانه قبلی", "Close tab":"بستن زبانه",
+    "Delete page(s)":"حذف صفحه(ها)", "Move up":"انتقال به بالا", "Move down":"انتقال به پایین",
+    "Add right-click menu in Explorer":"افزودن منوی راست‌کلیک در اکسپلورر",
+    "Remove right-click menu":"حذف منوی راست‌کلیک", "Open PDF Studio":"باز کردن PDF Studio",
+    "Keep running in background (instant open)":"اجرا در پس‌زمینه (باز شدن فوری)",
+    "Start with Windows":"اجرا با ویندوز", "Exit":"خروج", "Open with PDF Studio":"باز کردن با PDF Studio",
+    "Combine (PDF Studio)":"ترکیب (PDF Studio)", "Open a PDF, or drop PDF files anywhere in this window":"یک فایل PDF باز کنید یا فایل‌های PDF را در هر قسمت این پنجره رها کنید",
+    "Type a page number and press Enter to go to that page":"شماره صفحه را وارد کنید و برای رفتن به آن Enter بزنید",
+    "Page border":"کادر صفحه", "Apply to":"اعمال روی", "Current page":"صفحه جاری",
+    "All pages":"همه صفحه‌ها", "Selected pages":"صفحه‌های انتخاب‌شده", "Page to adjust:":"صفحه برای تنظیم:",
+    "Pages:":"صفحه‌ها:", "Pages to Print":"صفحه‌های قابل چاپ", "Pages per sheet:":"تعداد صفحه در هر برگ:",
+    "Orientation:":"جهت صفحه:", "Portrait":"عمودی", "Landscape":"افقی", "Printer:":"چاپگر:",
+    "Printer default":"پیش‌فرض چاپگر", "Copies:":"تعداد نسخه:", "Two-sided":"دو رو",
+    "Print on both sides of paper":"چاپ دوروی کاغذ", "Cancel":"لغو", "OK":"تأیید", "Apply":"اعمال",
+    "Save PDF":"ذخیره PDF", "Save selected pages as new PDF":"ذخیره صفحه‌های انتخاب‌شده به‌صورت PDF جدید",
+    "Insert PDF after current page":"درج PDF پس از صفحه جاری", "Insert PDF here":"درج PDF در اینجا",
+    "Merge PDFs":"ادغام PDFها", "Password":"گذرواژه", "Password:":"گذرواژه:",
+    "Error":"خطا", "Print failed":"خطا در چاپ", "Save failed":"خطا در ذخیره‌سازی",
+    "Export page failed":"خطا در خروجی گرفتن از صفحه", "Edit failed":"خطا در ویرایش",
+    "Border failed":"خطا در ایجاد کادر", "Shape failed":"خطا در رسم شکل",
+    "No printer is installed.":"هیچ چاپگری نصب نشده است.", "Printing canceled":"چاپ لغو شد",
+    "Printing…":"در حال چاپ…", "Preparing PDF engine…":"در حال آماده‌سازی موتور PDF…",
+    "Opening PDF…":"در حال باز کردن PDF…", "PDF Studio":"PDF Studio",
+    "PDF Studio - unexpected error":"خطای پیش‌بینی‌نشده PDF Studio",
+    "Can't delete every page.":"نمی‌توان همه صفحه‌ها را حذف کرد.",
+    "Invalid page range":"محدوده صفحه نامعتبر است", "Type pages like 1-3, 5, 8-":"صفحه‌ها را مانند ۱-۳، ۵، ۸- وارد کنید",
+    "Page Sizing && Handling":"اندازه و نحوه چیدمان صفحه", "Size:":"اندازه:", "Custom":"دلخواه",
+    "Custom size…":"اندازه دلخواه…", "Actual size":"اندازه واقعی", "Fit":"متناسب با صفحه",
+    "Scale:":"مقیاس:", "Custom Scale:":"مقیاس دلخواه:", "All printed pages":"تمام صفحه‌های چاپی",
+    "Each page separately":"هر صفحه به‌صورت جداگانه", "Every other page":"یک‌درمیان",
+    "Copy from page:":"کپی تنظیمات از صفحه:", "Apply copied adjustment to:":"اعمال تنظیم کپی‌شده روی:",
+    "Distance from the page edge":"فاصله از لبه صفحه", "Rounded corners":"گوشه‌های گرد",
+    "Style":"سبک", "Solid":"پیوسته", "Dashed":"خط‌چین", "Dotted":"نقطه‌چین",
+    "Double":"دوتایی", "Colour":"رنگ", "Colour…":"رنگ…", "Border colour":"رنگ کادر",
+    "Outline colour":"رنگ خط دور", "Fill colour":"رنگ زمینه", "Text colour":"رنگ متن",
+    "Thickness":"ضخامت", "Font size":"اندازه قلم", "Line spacing":"فاصله بین خطوط",
+    "Align left":"چپ‌چین", "Align centre":"وسط‌چین", "Align right":"راست‌چین",
+    "Left edges":"لبه‌های چپ", "Right edges":"لبه‌های راست", "Top edges":"لبه‌های بالا",
+    "Bottom edges":"لبه‌های پایین", "Centres (horizontal)":"مرکزها (افقی)",
+    "Centres (vertical)":"مرکزها (عمودی)", "Line up the selected objects with each other":"هم‌تراز کردن اشیای انتخاب‌شده",
+    "Choose a shape":"انتخاب شکل", "Shapes":"شکل‌ها", "Shapes and borders":"شکل‌ها و کادرها",
+    "Line":"خط", "Rectangle":"مستطیل", "Rounded rectangle":"مستطیل با گوشه گرد",
+    "Square":"مربع", "Ellipse":"بیضی", "Circle":"دایره", "Triangle":"مثلث",
+    "Right triangle":"مثلث قائم‌الزاویه", "Diamond":"لوزی", "Pentagon":"پنج‌ضلعی",
+    "Hexagon":"شش‌ضلعی", "Star":"ستاره", "Plus":"علامت جمع", "Arrow":"پیکان",
+    "Block arrow":"پیکان توپر", "Text":"متن", "Fill":"رنگ زمینه", "Outline style":"سبک خط دور",
+    "Outline thickness":"ضخامت خط دور", "Show drawing tools":"نمایش ابزارهای ترسیم",
+    "Draw a shape: click here, then drag on the page (Esc to cancel)":"برای رسم شکل کلیک کنید و روی صفحه بکشید (برای لغو Esc)",
+    "Rotate image left":"چرخاندن تصویر به چپ", "Rotate image right":"چرخاندن تصویر به راست",
+    "Visible picture layers":"لایه‌های تصویری قابل مشاهده", "Edit object":"ویرایش شیء",
+    "Reset view":"بازنشانی نما", "Printer settings":"تنظیمات چاپگر",
+    "Open this printer's own driver settings ":"باز کردن تنظیمات اختصاصی درایور این چاپگر ",
+    "No supported file was found.":"فایل پشتیبانی‌شده‌ای پیدا نشد.",
+    "Skipped:":"رد شد:", "Removed.":"حذف شد.", "Done.":"انجام شد.",
+    "Open PDF Studio":"باز کردن PDF Studio", "Actual size":"اندازه واقعی",
+    "Draft (fast, saves ink)":"پیش‌نویس (سریع، کم‌مصرف)", "Normal":"معمولی", "High":"کیفیت بالا",
+    "Source:":"منبع:", "Type:":"نوع:", "Quality:":"کیفیت:", "Pages":"صفحه‌ها",
+    "File not found:":"فایل پیدا نشد:", "No valid pages":"صفحه معتبری وجود ندارد",
+}
+_PDFSTUDIO_LANGUAGE = "en"
+
+
+_PERSIAN_PREFIXES = (
+    ("Sent ", "ارسال شد: "), ("Saved ", "ذخیره شد: "), ("Could not start the PDF engine:", "موتور PDF راه‌اندازی نشد:"),
+    ("Skipped:", "موارد ردشده:"), ("File not found:", "فایل پیدا نشد:"), ("Not a PDF file:", "فایل PDF نیست:"),
+    ("Not a PDF:", "فایل PDF نیست:"),
+    ("Windows refused to apply one or more printer settings, including the selected ", "ویندوز از اعمال یک یا چند تنظیم چاپگر، از جمله مورد انتخاب‌شده، خودداری کرد: "),
+)
+def _pdfstudio_translate(value, language=None):
+    if not isinstance(value, str):
+        return value
+    if (language or _PDFSTUDIO_LANGUAGE) != "fa":
+        return value
+    if value in _PERSIAN_UI:
+        return _PERSIAN_UI[value]
+    # Qt adds ampersands to label text to mark keyboard mnemonics (e.g. "File &name:").
+    # Persian translations do not need those English mnemonic markers.
+    mnemonic_free = value.replace("&", "")
+    if mnemonic_free in _PERSIAN_UI:
+        return _PERSIAN_UI[mnemonic_free]
+    if "All files" in value:
+        value = value.replace("All files", "همه فایل‌ها")
+    if "PDFs and pictures" in value:
+        value = value.replace("PDFs and pictures", "فایل‌های PDF و تصاویر")
+    digits = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+    if value.isdigit():
+        return value.translate(digits)
+    delete_tip = re.fullmatch(r"Delete page (\d+)  \(Ctrl\+Z to undo\)", value)
+    if delete_tip:
+        return "حذف صفحه " + delete_tip.group(1).translate(digits) + " (برای واگرد Ctrl+Z)"
+    thumb_drag = re.fullmatch(r"Drag page (\d+) to a folder or the Desktop to export it\. Select several pages to export them together\.", value)
+    if thumb_drag:
+        return "صفحه " + thumb_drag.group(1).translate(digits) + " را برای خروجی به پوشه یا دسکتاپ بکشید. برای خروجی گروهی چند صفحه را انتخاب کنید."
+    page_drag = re.fullmatch(r"Drag page (\d+) to the Desktop to create a separate PDF; right-click to choose PDF or JPG\. Files remain available for 7 days\.", value)
+    if page_drag:
+        return "صفحه " + page_drag.group(1).translate(digits) + " را برای ساخت PDF جداگانه به دسکتاپ بکشید؛ برای انتخاب PDF یا JPG راست‌کلیک کنید. فایل‌ها تا ۷ روز در دسترس می‌مانند."
+    save_question = re.fullmatch(r"Save changes to (.+)\?", value)
+    if save_question:
+        filename = "این فایل" if save_question.group(1) == "this file" else "«" + save_question.group(1) + "»"
+        return "تغییرات " + filename + " ذخیره شوند؟"
+    file_count_match = re.fullmatch(r"(Sent|Saved) (\d+) page\(s\) to (.+)", value)
+    if file_count_match:
+        verb = "ارسال شد" if file_count_match.group(1) == "Sent" else "ذخیره شد"
+        return file_count_match.group(2).translate(digits) + " صفحه " + verb + ": " + file_count_match.group(3)
+    selected_pages_match = re.fullmatch(r"(\d+) selected page\(s\)", value)
+    if selected_pages_match:
+        return selected_pages_match.group(1).translate(digits) + " صفحه انتخاب‌شده"
+    percent_match = re.fullmatch(r"(\d+)%", value)
+    if percent_match:
+        return percent_match.group(1).translate(digits) + "٪"
+    for source, target in _PERSIAN_PREFIXES:
+        if value.startswith(source):
+            return target + value[len(source):]
+    page_name = re.fullmatch(r"Page (\d+)", value)
+    if page_name:
+        return "صفحه " + page_name.group(1).translate(digits)
+    def translate_page_selection(label):
+        one = re.fullmatch(r"page (\d+)", label)
+        many = re.fullmatch(r"(\d+) pages", label)
+        if one:
+            return "صفحه " + one.group(1).translate(digits)
+        if many:
+            return many.group(1).translate(digits) + " صفحه"
+        return label
+    print_action = re.fullmatch(r"🖨 Print (.+)…", value)
+    if print_action:
+        label = "کل سند" if print_action.group(1) == "whole document" else translate_page_selection(print_action.group(1))
+        return "🖨 چاپ " + label + "…"
+    drag_action = re.fullmatch(r"↗ Drag (.+) to Desktop as (PDF|JPG)", value)
+    if drag_action:
+        target = translate_page_selection(drag_action.group(1))
+        return "↗ کشیدن " + target + " به دسکتاپ به‌صورت " + drag_action.group(2)
+    save_action = re.fullmatch(r"📤 Save (.+) as new PDF…", value)
+    if save_action:
+        target = translate_page_selection(save_action.group(1))
+        return "📤 ذخیره " + target + " به‌عنوان PDF جدید…"
+    delete_action = re.fullmatch(r"🗑 Delete (.+)", value)
+    if delete_action:
+        target = translate_page_selection(delete_action.group(1))
+        return "🗑 حذف " + target
+    dpi_match = re.fullmatch(r"(\d+) × (\d+) dpi", value)
+    if dpi_match:
+        return dpi_match.group(1).translate(digits) + " × " + dpi_match.group(2).translate(digits) + " DPI"
+    page_match = re.fullmatch(r"Page (\d+) / (\d+)", value)
+    if page_match:
+        return f"صفحه {page_match.group(1).translate(digits)} از {page_match.group(2).translate(digits)}"
+    total_match = re.fullmatch(r"/ (\d+)", value)
+    if total_match:
+        return "/ " + total_match.group(1).translate(digits)
+    current_match = re.fullmatch(r"Current page \((\d+)\)", value)
+    if current_match:
+        return "صفحه جاری (" + current_match.group(1).translate(digits) + ")"
+    all_match = re.fullmatch(r"All pages \((\d+)\)", value)
+    if all_match:
+        return "همه صفحه‌ها (" + all_match.group(1).translate(digits) + ")"
+    all_range_match = re.fullmatch(r"All pages \((\d+) – (\d+)\)", value)
+    if all_range_match:
+        return "همه صفحه‌ها (" + all_range_match.group(1).translate(digits) + " – " + all_range_match.group(2).translate(digits) + ")"
+    this_match = re.fullmatch(r"This page \(page (\d+)\)", value)
+    if this_match:
+        return "این صفحه (صفحه " + this_match.group(1).translate(digits) + ")"
+    delete_match = re.fullmatch(r"Delete page (\d+)  \(Ctrl\+Z to undo\)", value)
+    if delete_match:
+        return "حذف صفحه " + delete_match.group(1).translate(digits) + " (برای واگرد Ctrl+Z)"
+    if value.startswith("Sent ") and " page(s) to " in value:
+        left, right = value[5:].split(" page(s) to ", 1)
+        return left.translate(digits) + " صفحه به " + right + " ارسال شد"
+    now_drag = re.fullmatch(r"Now drag the (.+) to the Desktop to export as (.+)\.", value)
+    if now_drag:
+        return "اکنون " + now_drag.group(1) + " را برای خروجی با قالب " + now_drag.group(2) + " به دسکتاپ بکشید."
+    drag_tooltip = re.fullmatch(r"Drag the selected page\(s\) to the Desktop now to export as (.+)", value)
+    if drag_tooltip:
+        return "صفحه(های) انتخاب‌شده را برای خروجی با قالب " + drag_tooltip.group(1) + " به دسکتاپ بکشید."
+    drag_done = re.fullmatch(r"Drag accepted: (.+)\. Export files are kept for 7 days\.", value)
+    if drag_done:
+        return "رهاسازی پذیرفته شد: " + drag_done.group(1) + ". فایل‌های خروجی تا ۷ روز نگهداری می‌شوند."
+    if value == "Printing canceled":
+        return "چاپ لغو شد"
+    if value == "Preparing PDF engine…":
+        return "در حال آماده‌سازی موتور PDF…"
+    if value == "Opening PDF…":
+        return "در حال باز کردن PDF…"
+    if value.endswith(" - PDF Studio"):
+        return value[:-len(" - PDF Studio")] + " - PDF Studio"
+    return value
+
+def _pdfstudio_apply_locale(root, language):
+    if root is None:
+        return
+    rtl = language == "fa"
+    direction = Qt.LayoutDirection.RightToLeft if rtl else Qt.LayoutDirection.LeftToRight
+    root.setLayoutDirection(direction)
+    original_font = root.property("_pdfstudio_original_font")
+    if original_font is None:
+        original_font = root.font()
+        root.setProperty("_pdfstudio_original_font", original_font)
+    if rtl:
+        font = QFont(original_font)
+        font.setFamilies(["Noto Sans Arabic", "Noto Naskh Arabic", "Segoe UI", "Arial"])
+        font.setPointSizeF(max(9.5, original_font.pointSizeF()))
+        root.setFont(font)
+    else:
+        root.setFont(original_font)
+    for obj in [root] + root.findChildren(QObject):
+        if isinstance(obj, QAction):
+            current = obj.text()
+            source = obj.property("_pdfstudio_source_text")
+            if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
+                source = current
+                obj.setProperty("_pdfstudio_source_text", source)
+            obj.setText(_pdfstudio_translate(source, language) if rtl else source)
+            tip = obj.toolTip()
+            if tip:
+                src_tip = obj.property("_pdfstudio_source_tip")
+                if src_tip is None or tip not in (src_tip, _pdfstudio_translate(src_tip, "fa")):
+                    src_tip = tip
+                    obj.setProperty("_pdfstudio_source_tip", src_tip)
+                obj.setToolTip(_pdfstudio_translate(src_tip, language) if rtl else src_tip)
+        elif isinstance(obj, QWidget):
+            if isinstance(obj, (QPlainTextEdit,)):
+                continue
+            if isinstance(obj, QMenu):
+                current = obj.title()
+                source = obj.property("_pdfstudio_source_title")
+                if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
+                    source = current
+                    obj.setProperty("_pdfstudio_source_title", source)
+                obj.setTitle(_pdfstudio_translate(source, language) if rtl else source)
+            if isinstance(obj, QGroupBox):
+                current = obj.title()
+                source = obj.property("_pdfstudio_source_title")
+                if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
+                    source = current
+                    obj.setProperty("_pdfstudio_source_title", source)
+                obj.setTitle(_pdfstudio_translate(source, language) if rtl else source)
+            if obj.isWindow():
+                current = obj.windowTitle()
+                source = obj.property("_pdfstudio_source_window_title")
+                if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
+                    source = current
+                    obj.setProperty("_pdfstudio_source_window_title", source)
+                if source:
+                    obj.setWindowTitle(_pdfstudio_translate(source, language) if rtl else source)
+            # Translate presentation widgets only. Never rewrite editable contents:
+            # QLineEdit can contain file paths, page ranges, printer values, or text being edited.
+            if isinstance(obj, (QLabel, QPushButton, QToolButton, QCheckBox, QRadioButton)):
+                try:
+                    current = obj.text()
+                    source = obj.property("_pdfstudio_source_text")
+                    if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
+                        source = current
+                        obj.setProperty("_pdfstudio_source_text", source)
+                    obj.setText(_pdfstudio_translate(source, language) if rtl else source)
+                except (TypeError, RuntimeError):
+                    pass
+            if isinstance(obj, QLineEdit):
+                current = obj.placeholderText()
+                source = obj.property("_pdfstudio_source_placeholder")
+                if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
+                    source = current
+                    obj.setProperty("_pdfstudio_source_placeholder", source)
+                if source:
+                    obj.setPlaceholderText(_pdfstudio_translate(source, language) if rtl else source)
+            tip = obj.toolTip()
+            if tip:
+                src_tip = obj.property("_pdfstudio_source_tip")
+                if src_tip is None or tip not in (src_tip, _pdfstudio_translate(src_tip, "fa")):
+                    src_tip = tip
+                    obj.setProperty("_pdfstudio_source_tip", src_tip)
+                obj.setToolTip(_pdfstudio_translate(src_tip, language) if rtl else src_tip)
+            if isinstance(obj, QComboBox):
+                for i in range(obj.count()):
+                    current = obj.itemText(i)
+                    source = obj.itemData(i, Qt.ItemDataRole.UserRole + 73)
+                    if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
+                        source = current
+                        obj.setItemData(i, source, Qt.ItemDataRole.UserRole + 73)
+                    obj.setItemText(i, _pdfstudio_translate(source, language) if rtl else source)
+            if isinstance(obj, QListWidget):
+                for i in range(obj.count()):
+                    item = obj.item(i)
+                    current = item.text()
+                    source = item.data(Qt.ItemDataRole.UserRole + 73)
+                    if source is None or current not in (source, _pdfstudio_translate(source, "fa")):
+                        source = current
+                        item.setData(Qt.ItemDataRole.UserRole + 73, source)
+                    item.setText(_pdfstudio_translate(source, language) if rtl else source)
+                    item_tip = item.toolTip()
+                    source_tip = item.data(Qt.ItemDataRole.UserRole + 74)
+                    if source_tip is None or item_tip not in (source_tip, _pdfstudio_translate(source_tip, "fa")):
+                        source_tip = item_tip
+                        item.setData(Qt.ItemDataRole.UserRole + 74, source_tip)
+                    if source_tip:
+                        item.setToolTip(_pdfstudio_translate(source_tip, language) if rtl else source_tip)
+
+
+def _pdfstudio_choose_color(initial, parent=None, title="Select color"):
+    """Use Qt's own color dialog so its controls can follow the selected UI language."""
+    dialog = QColorDialog(initial, parent)
+    dialog.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog, True)
+    if title:
+        dialog.setWindowTitle(title)
+    if dialog.exec() == QDialog.DialogCode.Accepted:
+        return dialog.selectedColor()
+    return QColor()
+
+
+class _PdfStudioLocaleWatcher(QObject):
+    """Apply the active locale to dialogs and widgets created after startup."""
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.owner = owner
+        self._scheduled = False
+
+    def _refresh_all(self):
+        self._scheduled = False
+        for window in QApplication.topLevelWidgets():
+            try:
+                _pdfstudio_apply_locale(window, self.owner._language)
+            except RuntimeError:
+                # A transient dialog may be deleted while the event queue is drained.
+                continue
+
+    def _schedule_refresh(self):
+        if not self._scheduled:
+            self._scheduled = True
+            QTimer.singleShot(0, self._refresh_all)
+
+    def eventFilter(self, watched, event):
+        kind = event.type()
+        if isinstance(watched, QWidget):
+            if kind == QEvent.Type.ChildAdded:
+                self._schedule_refresh()
+            elif kind == QEvent.Type.Show and watched.isWindow():
+                self._schedule_refresh()
+        return False
+
+
 class Main(DarkTitleBarMixin, QMainWindow):
     def __init__(self):
         super().__init__()
@@ -6914,6 +7449,34 @@ class Main(DarkTitleBarMixin, QMainWindow):
         self._central_lay.insertWidget(1, self.toolbar)       # right under the tab strip
         self.setAcceptDrops(True)
         self.update_status()
+        self._init_language()
+
+    def _init_language(self):
+        global _PDFSTUDIO_LANGUAGE
+        self._language = self._settings.value("ui/language", "en")
+        if self._language not in ("fa", "en"):
+            self._language = "en"
+        _PDFSTUDIO_LANGUAGE = self._language
+        QApplication.setLayoutDirection(Qt.LayoutDirection.RightToLeft if self._language == "fa" else Qt.LayoutDirection.LeftToRight)
+        self._locale_watcher = _PdfStudioLocaleWatcher(self)
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self._locale_watcher)
+        self._refresh_localized_windows()
+
+    def _refresh_localized_windows(self):
+        for window in QApplication.topLevelWidgets():
+            _pdfstudio_apply_locale(window, self._language)
+
+    def _set_language(self, language):
+        global _PDFSTUDIO_LANGUAGE
+        self._language = "fa" if language == "fa" else "en"
+        _PDFSTUDIO_LANGUAGE = self._language
+        self._settings.setValue("ui/language", self._language)
+        QApplication.setLayoutDirection(Qt.LayoutDirection.RightToLeft if self._language == "fa" else Qt.LayoutDirection.LeftToRight)
+        self._refresh_localized_windows()
+        self._language_fa.setChecked(self._language == "fa")
+        self._language_en.setChecked(self._language == "en")
 
     # ---------- tabs ----------
     def cur_tab(self):
@@ -6944,7 +7507,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
         if self._pending_open_paths is None:
             self._pending_open_paths = []
         self._pending_open_paths.append(list(paths))
-        self.statusBar().showMessage("Preparing PDF engine…" if paths and paths[0] == MERGE_TAG else "Opening PDF…")
+        self.statusBar().showMessage(_pdfstudio_translate("Preparing PDF engine…" if paths and paths[0] == MERGE_TAG else "Opening PDF…"))
         if self._fitz_loader is not None:
             return
         loader = _FitzLoader(self)
@@ -7085,13 +7648,13 @@ class Main(DarkTitleBarMixin, QMainWindow):
         if t and t.doc:
             if not self.page_box.hasFocus():                 # don't overwrite a number the user is typing
                 self.page_box.setText(str(t.cur + 1))
-            self.page_total.setText(f"/ {len(t.doc)}")
-            self.zoom_lbl.setText(f"{round(t.zoom * 100)}%")
+            self.page_total.setText(_pdfstudio_translate(f"/ {len(t.doc)}"))
+            self.zoom_lbl.setText(_pdfstudio_translate(f"{round(t.zoom * 100)}%"))
             self.page_lbl.show()
             self.place_page_bar()
             self.zoom_lbl.show()
             name = os.path.basename(t.path) if t.path else "Untitled"
-            self.setWindowTitle(f"{'*' if t.dirty else ''}{name} - PDF Studio")
+            self.setWindowTitle(_pdfstudio_translate(f"{'*' if t.dirty else ''}{name} - PDF Studio"))
         else:
             self.page_box.clear()
             self.zoom_lbl.setText("")
@@ -7320,6 +7883,17 @@ class Main(DarkTitleBarMixin, QMainWindow):
         tb.addSeparator()
         for action in (self.a_edit, acts["Edit"][2], acts["Edit"][0], acts["Edit"][1]):
             tb.addAction(action)
+        language_menu = QMenu("Language", self)
+        m.addMenu(language_menu)
+        self._language_en = QAction("English", self)
+        self._language_fa = QAction("Persian", self)
+        for language_action in (self._language_en, self._language_fa):
+            language_action.setCheckable(True)
+            language_menu.addAction(language_action)
+        self._language_en.triggered.connect(lambda: self._set_language("en"))
+        self._language_fa.triggered.connect(lambda: self._set_language("fa"))
+        self._language_en.setChecked(self._settings.value("ui/language", "en") != "fa")
+        self._language_fa.setChecked(self._settings.value("ui/language", "en") == "fa")
 
     def combine_dialog(self):
         patterns = " ".join("*" + ext for ext in ALL_EXT)
@@ -7338,6 +7912,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
         self.a_edit.setText("Done editing" if on else "Edit PDF")
         for i in range(self.tabs.count()):
             self.tabs.widget(i).set_edit(on)
+        self._refresh_localized_windows()
 
     def open_dialog(self):
         ps, _ = QFileDialog.getOpenFileNames(self, "Open PDF", "", "PDF (*.pdf)")
@@ -7366,7 +7941,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
             return QMessageBox.warning(self, "Print failed", str(e))
         QApplication.restoreOverrideCursor()
         self.statusBar().showMessage(
-            f"Sent {len(st['pages'])} page(s) to {st['printer']}" if ok else "Printing canceled", 5000)
+            _pdfstudio_translate(f"Sent {len(st['pages'])} page(s) to {st['printer']}" if ok else "Printing canceled"), 5000)
         if st.get("warning"):
             QMessageBox.information(self, "Print", st["warning"])
 
@@ -7521,6 +8096,7 @@ def _report_exception(exc_type, exc, tb):
 if __name__ == "__main__":
     sys.excepthook = _report_exception
     _set_app_user_model_id()
+    QApplication.setAttribute(Qt.ApplicationAttribute.AA_DontUseNativeDialogs, True)
     app = QApplication(sys.argv)
     app.setApplicationName("PDF Studio")
     app.setWindowIcon(app_icon())

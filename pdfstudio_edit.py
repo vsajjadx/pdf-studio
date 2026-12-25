@@ -80,9 +80,13 @@ class ParagraphDialog(QDialog):
         self.editor.mergeCurrentCharFormat(fmt)
 
     def pick_color(self):
-        color = QColorDialog.getColor(self.editor.textColor(), self)
-        if color.isValid():
-            self.editor.setTextColor(color)
+        dialog = QColorDialog(self.editor.textColor(), self)
+        dialog.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog, True)
+        dialog.setWindowTitle("Select color")
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            color = dialog.selectedColor()
+            if color.isValid():
+                self.editor.setTextColor(color)
 
     def markup(self):
         alignment = ["start", "left", "center", "right", "justify"][self.align.currentIndex()]
