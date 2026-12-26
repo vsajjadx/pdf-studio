@@ -31,7 +31,7 @@ jobs:
           PYTHONUTF8: "1"
         run: python -m unittest discover -s tests -v
       - name: Build
-        run: pyinstaller --noconfirm --onedir --windowed --noupx --runtime-hook pdfstudio_rthook.py --exclude-module pymupdf4llm --exclude-module pymupdf.layout --exclude-module pymupdf_layout --exclude-module onnxruntime --exclude-module numpy --exclude-module networkx --exclude-module yaml --exclude-module psutil --exclude-module tabulate --exclude-module tkinter --exclude-module unittest --exclude-module pydoc --hidden-import fontTools.subset --collect-submodules fontTools.ttLib --name PDFStudio --icon pdfstudio.ico pdf_studio.py
+        run: pyinstaller --noconfirm --onedir --windowed --noupx --runtime-hook pdfstudio_rthook.py --exclude-module pymupdf4llm --exclude-module pymupdf.layout --exclude-module pymupdf_layout --exclude-module onnxruntime --exclude-module numpy --exclude-module networkx --exclude-module yaml --exclude-module psutil --exclude-module tabulate --exclude-module tkinter --exclude-module unittest --exclude-module pydoc --hidden-import fontTools.subset --collect-submodules fontTools.ttLib --collect-submodules pdf2docx --name PDFStudio --icon pdfstudio.ico pdf_studio.py
       - name: Keep Qt's ICU binding compatible with Windows
         shell: pwsh
         run: |
