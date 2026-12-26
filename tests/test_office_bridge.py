@@ -114,6 +114,7 @@ class BundledOfficeBridgeTests(unittest.TestCase):
             class FakeDocument:
                 def __init__(self, path):
                     self.source_path = path
+                    self.light_document_model = object()
             class FakePdfWriter:
                 def write(self, document, output):
                     self.asserted_document = document
