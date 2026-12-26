@@ -3,6 +3,7 @@ import tempfile
 import unittest
 import zipfile
 import hashlib
+import types
 from unittest import mock
 
 import office_bridge
@@ -73,11 +74,15 @@ class BundledOfficeBridgeTests(unittest.TestCase):
                 def save(self, path, fmt):
                     with open(path, "wb") as stream:
                         stream.write(b"%PDF-1.7\\n")
-            class FakeAw:
-                Document = FakeDocument
-                class SaveFormat:
-                    PDF = object()
-            with mock.patch.dict("sys.modules", {"aspose_words_foss": FakeAw}):
+            fake_aspose = types.ModuleType("aspose")
+            fake_aspose.__path__ = []
+            fake_words = types.ModuleType("aspose.words_foss")
+            fake_words.Document = FakeDocument
+            class SaveFormat:
+                PDF = object()
+            fake_words.SaveFormat = SaveFormat
+            with mock.patch.dict("sys.modules", {
+                    "aspose": fake_aspose, "aspose.words_foss": fake_words}):
                 self.assertEqual(office_bridge._word_to_pdf(source, target), target)
             with open(target, "rb") as stream:
                 self.assertTrue(stream.read(5) == b"%PDF-")
