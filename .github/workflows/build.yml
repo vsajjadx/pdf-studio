@@ -39,6 +39,7 @@ jobs:
       - name: Run complete Persian UI, dialog, and document-name regression suite
         env:
           QT_QPA_PLATFORM: offscreen
+          QT_QPA_FONTDIR: C:\Windows\Fonts
           PYTHONUTF8: "1"
         shell: bash
         run: |
