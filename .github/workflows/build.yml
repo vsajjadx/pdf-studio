@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: johnnyjack123/pages-bridge
-          ref: master
+          ref: e96a4abe4fc1764c0b30ba492fb152ec10e54b7d
           path: pages-bridge
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
