@@ -16,40 +16,11 @@ A fast PDF reader and editor for Windows, built with PyQt6 and PyMuPDF. It looks
 - **Drag pages out.** Drag thumbnails to a folder or the Desktop to export them as separate PDF or JPG files. Drag thumbnails to reorder.
 - **Full print dialog.** Printer, A0–A5 and custom paper sizes, orientation, scale, page range, pages per sheet, duplex with flip on the long or short edge, paper source (auto or the bypass tray), paper type, save-toner and grayscale modes, and a live preview you can drag to reposition the content and zoom with the mouse wheel. Preview adjustments can apply to all printed pages, be edited independently per page, or be copied from one page to every other page or a custom page list.
 - **Explorer integration.** Right-click several PDFs or images to combine them, or a single file to open it directly.
+- **Standalone Word support.** Open `.doc`, `.docx`, `.docm`, `.dotx`, `.dotm` and `.rtf` files directly; the bundled offline document engine converts them for PDF Studio. No Microsoft Office, LibreOffice, Word, Python, or separate runtime is required.
 
-![Print dialog](docs/assets/dark-print.png)
+- **Word export.** Export PDF pages to editable `.docx` with the bundled `pdf2docx` converter. PDF reconstruction cannot restore the original semantic structure perfectly, so complex layouts may need cleanup in a Word-compatible editor.
 
-## Run from source
+- **Standalone Apple Pages support.** Open `.pages` documents using the bundled Pages-to-DOCX engine, then render them through the bundled Word converter. Export edited PDFs back to `.pages` using the Pages write-back engine. No Apple Pages or iCloud account is required.
 
-```
-pip install -r requirements.txt
-python pdf_studio.py [file.pdf ...]
-python pdf_studio.py --light        # light theme
-```
-
-Choose the interface language from **Language → Persian / English** in the application menu.
-
-Add the Explorer right-click menu with `python pdf_studio.py --install` (remove it with `--uninstall`), then pick PDF Studio under Settings → Apps → Default apps if you want it as your default PDF app.
-
-## Download / build the .exe
-
-Every tag that starts with `v` (for example `v1.0.0`) runs the **Build Windows exe** workflow, which packages the app with PyInstaller and attaches `PDFStudio.exe` and `PDFStudio-windows.zip` to a GitHub Release. You can also run the workflow by hand from the Actions tab and download the result as an artifact.
-
-To build locally:
-
-```
-pip install -r requirements.txt pyinstaller
-pyinstaller --noconfirm --onedir --windowed --noupx --runtime-hook pdfstudio_rthook.py --exclude-module pymupdf4llm --exclude-module pymupdf.layout --exclude-module pymupdf_layout --exclude-module onnxruntime --exclude-module numpy --exclude-module networkx --exclude-module yaml --exclude-module psutil --exclude-module tabulate --exclude-module tkinter --exclude-module unittest --exclude-module pydoc --name PDFStudio --icon pdfstudio.ico pdf_studio.py
-# Qt 6.11 uses the Windows ICU ABI; remove PyMuPDF's incompatible ICU 78 copy.
-Remove-Item dist/PDFStudio/_internal/icuuc.dll -Force -ErrorAction SilentlyContinue
-```
-
-## Requirements
-
-Windows 10 or 11, Python 3.10+ when running from source. The print driver features (paper source, paper type) use the Windows print API; the viewer and editor also start on other systems.
-
-## Persian summary / خلاصه
-
-PDF Studio یک نرم‌افزار سبک برای خواندن و ویرایش PDF در ویندوز است: هر فایل در یک تب جدا باز می‌شود، صفحه‌ها پشت‌سرهم نمایش داده می‌شوند و می‌توانید صفحه‌ها را حذف، اضافه، جابه‌جا، بچرخانید یا PDF دیگری را وارد کنید. پنجرهٔ چاپ کامل آن شامل انتخاب چاپگر، اندازهٔ کاغذ (A0 تا A5 و دلخواه)، دوطرفه، سینی دستی (Bypass)، نوع کاغذ و پیش‌نمایش زنده است. ظاهر برنامه شبیه Acrobat است و به‌صورت پیش‌فرض دارک است.
-
-- **Instant open.** Closing the window keeps PDF Studio loaded in the tray, so the next PDF you open appears immediately. Tray menu: keep running in background (on/off), Start with Windows, Exit.
+  - **Pages compatibility:** Pages 5 (2013) and newer; iWork ’09 files are not supported. **Write-back limits:** the bundled bridge can update document text, existing paragraph styles/lists, and text in existing table cells. It does not write newly added images/tables, added or removed table rows/columns, text boxes, charts, shapes, footnotes, comments, tracked changes, bookmarks, or multi-section documents. Those structures remain outside the bridge's supported round-trip scope; the app reports conversion errors rather than silently claiming a successful export.
+  - **Word behavior:** DOC, DOCX, DOCM, DOTX and DOTM are imported as PDF for editing. Export to DOCX reconstructs the PDF layout and cannot restore all original Word structure or macros. Plain-text RTF is converted through a bundled text extractor, so its original rich formatting is not retained; OLE2-wrapped RTF is handled by the Word reader.

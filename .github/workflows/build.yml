@@ -5,7 +5,7 @@ on:
     branches: [main]
   workflow_dispatch:
   push:
-    branches: [feature/persian-language]
+    branches: [feature/persian-language, feature/word-pages-support]
     tags: ["v*"]
 
 permissions:
@@ -16,6 +16,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch bundled Apple Pages engine
+        uses: actions/checkout@v4
+        with:
+          repository: johnnyjack123/pages-bridge
+          ref: e96a4abe4fc1764c0b30ba492fb152ec10e54b7d
+          path: pages-bridge
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -23,6 +31,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
+      - name: Build bundled Pages converter
+        working-directory: pages-bridge
+        run: cargo build --release --locked --package pages-bridge
       - name: Compile Python sources
         run: python -m compileall -q pdf_studio.py tests
       - name: Run complete Persian UI, dialog, and document-name regression suite
@@ -31,7 +42,7 @@ jobs:
           PYTHONUTF8: "1"
         run: python -m unittest discover -s tests -v
       - name: Build
-        run: pyinstaller --noconfirm --onedir --windowed --noupx --runtime-hook pdfstudio_rthook.py --exclude-module pymupdf4llm --exclude-module pymupdf.layout --exclude-module pymupdf_layout --exclude-module onnxruntime --exclude-module numpy --exclude-module networkx --exclude-module yaml --exclude-module psutil --exclude-module tabulate --exclude-module tkinter --exclude-module unittest --exclude-module pydoc --hidden-import fontTools.subset --collect-submodules fontTools.ttLib --name PDFStudio --icon pdfstudio.ico pdf_studio.py
+        run: pyinstaller --noconfirm --onedir --windowed --noupx --runtime-hook pdfstudio_rthook.py --add-binary "pages-bridge/target/release/pages-bridge.exe;." --exclude-module pymupdf4llm --exclude-module pymupdf.layout --exclude-module pymupdf_layout --exclude-module onnxruntime --exclude-module networkx --exclude-module yaml --exclude-module psutil --exclude-module tabulate --exclude-module tkinter --exclude-module unittest --exclude-module pydoc --hidden-import fontTools.subset --collect-submodules fontTools.ttLib --collect-submodules pdf2docx --collect-all aspose.words_foss --collect-all striprtf --name PDFStudio --icon pdfstudio.ico pdf_studio.py
       - name: Keep Qt's ICU binding compatible with Windows
         shell: pwsh
         run: |
@@ -50,5 +61,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
+          name: PDF Studio 1.3.0 — Offline Word and Apple Pages support
+          generate_release_notes: true
           files: |
             PDFStudio-windows.zip

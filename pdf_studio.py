@@ -73,6 +73,8 @@ def _readable_image_extensions():
 
 IMG_EXT = _readable_image_extensions()
 ALL_EXT = (".pdf",) + IMG_EXT
+from office_bridge import OFFICE_EXTENSIONS, OfficeBridgeError, import_to_pdf, export_pdf_to_docx, export_current_to_pages
+OPEN_EXT = ALL_EXT + tuple(sorted(OFFICE_EXTENSIONS))
 MERGE_TAG = "::merge::"                                    # first line of a hand-over: "combine the files below"
 
 
@@ -154,7 +156,7 @@ def merge_main(paths):
         except OSError:
             pass
 
-    items = sorted({os.path.abspath(p) for p in items if p.lower().endswith(ALL_EXT) and os.path.exists(p)},
+    items = sorted({os.path.abspath(p) for p in items if p.lower().endswith(OPEN_EXT) and os.path.exists(p)},
                    key=_natural_key)
     if not items:
         _msg("فایل معتبری برای باز کردن پیدا نشد.\nNo supported file was found.", 0x30)
@@ -4567,7 +4569,7 @@ def _drop_paths(e):
     if not md.hasUrls():
         return []
     ps = [u.toLocalFile() for u in md.urls()]
-    return sorted((x for x in ps if x.lower().endswith(ALL_EXT) and os.path.isfile(x)), key=_natural_key)
+    return sorted((x for x in ps if x.lower().endswith(OPEN_EXT) and os.path.isfile(x)), key=_natural_key)
 
 
 class ZoomScroll(QScrollArea):
@@ -5106,6 +5108,8 @@ class DocTab(QWidget):
         super().__init__()
         self.main = main
         self.doc, self.path, self.cur = None, None, 0
+        self.source_path = None
+        self.source_work_dir = None                       # temporary conversion files for imported Office documents
         self.title, self.suggest = None, None               # unsaved in-memory documents (Combine): tab name, proposed file name
         self.redo_stack = []
         self.print_preferences = None
@@ -5606,12 +5610,17 @@ class DocTab(QWidget):
         first, skipped, was_dirty = at, [], self.dirty
         self.snapshot()
         for p in paths:
+            office_dir = None
             try:
                 if p.lower().endswith(IMG_EXT):
                     self._image_page(p, at)
                     at += 1
                 else:
-                    with fitz.open(p) as src:
+                    source_pdf = p
+                    if os.path.splitext(p)[1].lower() in OFFICE_EXTENSIONS:
+                        office_dir = tempfile.mkdtemp(prefix="pdfstudio_insert_office_")
+                        source_pdf = import_to_pdf(p, office_dir)
+                    with fitz.open(source_pdf) as src:
                         if src.needs_pass and not src.authenticate(""):
                             skipped.append(os.path.basename(p) + " (password)")
                             continue
@@ -5619,6 +5628,9 @@ class DocTab(QWidget):
                         at += len(src)
             except Exception as e:
                 skipped.append(f"{os.path.basename(p)} ({e})")
+            finally:
+                if office_dir:
+                    shutil.rmtree(office_dir, ignore_errors=True)
         if at == first:                                     # nothing was added -> drop the useless snapshot
             self.undo_stack.pop()
             self.set_dirty(was_dirty)
@@ -7737,11 +7749,39 @@ class Main(DarkTitleBarMixin, QMainWindow):
         problems = []
         for p in paths:
             if not os.path.exists(p):
-                problems.append(f"File not found:\n{p!r}")
-            elif not os.path.isfile(p) or not self._is_pdf_file(p):
-                problems.append(f"Not a PDF file:\n{p!r}")
-            else:
+                problems.append("File not found:\n" + repr(p))
+            elif not os.path.isfile(p):
+                problems.append("Not a file:\n" + repr(p))
+            elif os.path.splitext(p)[1].lower() in OFFICE_EXTENSIONS:
+                source_abs = os.path.normcase(os.path.abspath(p))
+                existing = next((self.tabs.widget(i) for i in range(self.tabs.count())
+                                 if self.tabs.widget(i).source_path
+                                 and os.path.normcase(os.path.abspath(self.tabs.widget(i).source_path)) == source_abs), None)
+                if existing is not None:
+                    self.tabs.setCurrentWidget(existing)
+                    continue
+                work = tempfile.mkdtemp(prefix="pdfstudio_office_")
+                try:
+                    converted = import_to_pdf(p, work)
+                    self.open_path(converted)
+                    tab = self.cur_tab()
+                    if tab and tab.path and os.path.normcase(os.path.abspath(tab.path)) == os.path.normcase(os.path.abspath(converted)):
+                        tab.source_path = os.path.abspath(p)
+                        tab.source_work_dir = work
+                        tab.title = os.path.basename(p)
+                        tab.suggest = os.path.splitext(p)[0] + ".pdf"
+                        tab.path = None
+                        self.on_tab_changed(tab)
+                        work = None                            # tab owns the conversion directory until it closes
+                except OfficeBridgeError as e:
+                    problems.append(os.path.basename(p) + ": " + str(e))
+                finally:
+                    if work:
+                        shutil.rmtree(work, ignore_errors=True)
+            elif self._is_pdf_file(p):
                 self.open_path(p)
+            else:
+                problems.append("Unsupported file type:\n" + repr(p))
         if problems:
             QMessageBox.warning(self, "PDF Studio", "\n\n".join(problems))
 
@@ -7791,7 +7831,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
         i = self.tabs.indexOf(tab)
         if i < 0:
             return
-        name = os.path.basename(tab.path) if tab.path else (tab.title or "Untitled")
+        name = tab.title if tab.source_path and tab.title else (os.path.basename(tab.path) if tab.path else (tab.title or "Untitled"))
         self.tabs.setTabText(i, ("● " if tab.dirty else "") + name)
         self.tabs.setTabToolTip(i, tab.path or name)
         if tab is self.cur_tab():
@@ -7887,6 +7927,9 @@ class Main(DarkTitleBarMixin, QMainWindow):
                 d.close()
             except Exception:
                 pass
+        work_dir, t.source_work_dir = t.source_work_dir, None
+        if work_dir:
+            shutil.rmtree(work_dir, ignore_errors=True)
         t.deleteLater()
 
     def close_tab(self, i=None):
@@ -8047,6 +8090,8 @@ class Main(DarkTitleBarMixin, QMainWindow):
             self.addAction(_a)
         acts = {
             "File": [self._act("Open…", self.open_dialog, "Ctrl+O", icon=SP.SP_DialogOpenButton),
+                     self._act("Export to Word (.docx)…", self.export_current_to_word),
+                     self._act("Export back to Apple Pages…", self.export_current_to_pages),
                      self._act("Save", call("save"), "Ctrl+S", icon=SP.SP_DialogSaveButton),
                      self._act("Save As…", call("save_as"), "Ctrl+Shift+S", icon=SP.SP_DialogSaveAllButton),
                      self._act("Print…", self.print_doc, "Ctrl+P", icon=print_icon)],
@@ -8111,8 +8156,75 @@ class Main(DarkTitleBarMixin, QMainWindow):
         self._refresh_localized_windows()
 
     def open_dialog(self):
-        ps, _ = QFileDialog.getOpenFileNames(self, "Open PDF", "", "PDF (*.pdf)")
+        patterns = " ".join("*" + ext for ext in OPEN_EXT)
+        ps, _ = QFileDialog.getOpenFileNames(self, "Open documents", "",
+            f"Supported documents ({patterns});;PDF (*.pdf);;Word documents (*.doc *.docx *.docm *.dotx *.dotm *.rtf);;Apple Pages (*.pages);;All files (*)")
         self.open_paths(ps)
+
+    def export_current_to_word(self):
+        tab = self.cur_tab()
+        if not tab or not tab.doc:
+            return
+        base = os.path.splitext(tab.title or os.path.basename(tab.path or "Document"))[0]
+        path, _ = QFileDialog.getSaveFileName(self, "Export to Word", base + ".docx", "Word document (*.docx)")
+        if not path:
+            return
+        if not path.lower().endswith(".docx"):
+            path += ".docx"
+        temporary = None
+        try:
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            source = tab.path
+            if tab.dirty or tab.source_path or not tab.path:
+                fd, temporary = tempfile.mkstemp(suffix=".pdf", prefix="pdfstudio_word_export_")
+                os.close(fd)
+                tab._commit_editor()
+                tab.doc.save(temporary, garbage=3, deflate=True)
+                source = temporary
+            export_pdf_to_docx(source, path)
+            self.statusBar().showMessage("Exported Word document: " + path, 6000)
+        except OfficeBridgeError as e:
+            QMessageBox.warning(self, "Word export", str(e))
+        finally:
+            QApplication.restoreOverrideCursor()
+            if temporary:
+                try: os.remove(temporary)
+                except OSError: pass
+
+    def export_current_to_pages(self):
+        tab = self.cur_tab()
+        if not tab or not tab.source_path or not tab.source_path.lower().endswith(".pages"):
+            QMessageBox.information(self, "Apple Pages", "Open a .pages document first to export back to its format.")
+            return
+        base = os.path.splitext(os.path.basename(tab.source_path))[0] + ".pages"
+        path, _ = QFileDialog.getSaveFileName(self, "Export to Apple Pages", base, "Apple Pages (*.pages)")
+        if not path:
+            return
+        if not path.lower().endswith(".pages"):
+            path += ".pages"
+        temporary = None
+        work = tempfile.mkdtemp(prefix="pdfstudio_pages_export_")
+        try:
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            source = tab.path
+            if tab.dirty or tab.source_path or not tab.path:
+                fd, temporary = tempfile.mkstemp(suffix=".pdf", prefix="pdfstudio_pages_export_")
+                os.close(fd)
+                tab._commit_editor()
+                tab.doc.save(temporary, garbage=3, deflate=True)
+                source = temporary
+            export_current_to_pages(source, tab.source_path, path, work)
+            self.statusBar().showMessage("Exported Apple Pages document: " + path, 6000)
+        except OfficeBridgeError as e:
+            QMessageBox.warning(self, "Apple Pages export", str(e))
+        finally:
+            QApplication.restoreOverrideCursor()
+            if temporary:
+                try:
+                    os.remove(temporary)
+                except OSError:
+                    pass
+            shutil.rmtree(work, ignore_errors=True)
 
     def print_doc(self, pages=None):
         t = self.cur_tab()

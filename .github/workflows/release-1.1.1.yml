@@ -11,21 +11,28 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch bundled Apple Pages engine
+        uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
+          repository: johnnyjack123/pages-bridge
+          ref: master
+          path: pages-bridge
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pyinstaller
+      - name: Build bundled Pages converter
+        working-directory: pages-bridge
+        run: cargo build --release --locked --package pages-bridge
       - name: Package the Windows editor
         run: >
           python -m PyInstaller --noconfirm --onedir --windowed --noupx
-          --runtime-hook pdfstudio_rthook.py --hidden-import pymupdf
-          --hidden-import fontTools.subset --collect-submodules fontTools.ttLib
+          --runtime-hook pdfstudio_rthook.py --add-binary "pages-bridge/target/release/pages-bridge.exe;." --hidden-import pymupdf
+          --hidden-import fontTools.subset --collect-submodules fontTools.ttLib --collect-submodules pdf2docx --collect-all aspose_words_foss
           --exclude-module pymupdf4llm --exclude-module pymupdf.layout --exclude-module pymupdf_layout
-          --exclude-module onnxruntime --exclude-module numpy
-          --name PDFStudio --icon pdfstudio.ico pdf_studio.py
+          --exclude-module onnxruntime --name PDFStudio --icon pdfstudio.ico pdf_studio.py
       - name: Build and verify Setup
         run: |
           Remove-Item dist/PDFStudio/_internal/icuuc.dll -ErrorAction SilentlyContinue
