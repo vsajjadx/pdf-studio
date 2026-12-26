@@ -9,9 +9,10 @@ import os
 import subprocess
 import sys
 import tempfile
+import shutil
 from pathlib import Path
 
-WORD_EXTENSIONS = {".doc", ".docx", ".docm", ".rtf"}
+WORD_EXTENSIONS = {".doc", ".docx", ".docm", ".dotx", ".dotm", ".rtf"}
 PAGES_EXTENSIONS = {".pages"}
 OFFICE_EXTENSIONS = WORD_EXTENSIONS | PAGES_EXTENSIONS
 
@@ -54,8 +55,23 @@ def _run(args: list[str], timeout: int = 180) -> None:
 def _word_to_pdf(source: str, output_pdf: str) -> str:
     try:
         import aspose_words_foss as aw
-        document = aw.Document(source)
-        document.save(output_pdf, aw.SaveFormat.PDF)
+        input_path = source
+        if Path(source).suffix.lower() in {".docm", ".dotx", ".dotm"}:
+            # These are OOXML ZIP packages with a different extension. The FOSS
+            # reader currently dispatches by extension, so give it a temporary
+            # .docx copy; the source and its VBA/template package remain untouched.
+            fd, input_path = tempfile.mkstemp(suffix=".docx", prefix="pdfstudio_word_")
+            os.close(fd)
+            shutil.copyfile(source, input_path)
+        try:
+            document = aw.Document(input_path)
+            document.save(output_pdf, aw.SaveFormat.PDF)
+        finally:
+            if input_path != source:
+                try:
+                    os.remove(input_path)
+                except OSError:
+                    pass
     except Exception as exc:
         raise OfficeBridgeError(f"Could not convert {Path(source).suffix.upper()} to PDF: {exc}") from exc
     if not os.path.isfile(output_pdf) or os.path.getsize(output_pdf) < 8:
