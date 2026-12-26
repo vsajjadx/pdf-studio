@@ -5614,7 +5614,11 @@ class DocTab(QWidget):
                     self._image_page(p, at)
                     at += 1
                 else:
-                    with fitz.open(p) as src:
+                    source_pdf = p
+                    if os.path.splitext(p)[1].lower() in OFFICE_EXTENSIONS:
+                        office_dir = tempfile.mkdtemp(prefix="pdfstudio_insert_office_")
+                        source_pdf = import_to_pdf(p, office_dir)
+                    with fitz.open(source_pdf) as src:
                         if src.needs_pass and not src.authenticate(""):
                             skipped.append(os.path.basename(p) + " (password)")
                             continue
