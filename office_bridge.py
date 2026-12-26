@@ -119,7 +119,10 @@ def export_current_to_pages(pdf_path: str, original_pages: str, output_pages: st
     """Convert the edited PDF back to Pages, preserving the original package as the base."""
     intermediate = os.path.join(work_dir, Path(output_pages).stem + ".docx")
     export_pdf_to_docx(pdf_path, intermediate)
-    return docx_to_pages(intermediate, original_pages, output_pages)def import_to_pdf(source: str, output_dir: str) -> str:
+    return docx_to_pages(intermediate, original_pages, output_pages)
+
+
+def import_to_pdf(source: str, output_dir: str) -> str:
     """Convert Word documents in-process; Pages uses its bundled parser."""
     source = os.path.abspath(source)
     ext = Path(source).suffix.lower()
@@ -133,26 +136,3 @@ def export_current_to_pages(pdf_path: str, original_pages: str, output_pages: st
             pages_to_docx(source, intermediate)
             return _word_to_pdf(intermediate, target)
     return _word_to_pdf(source, target)
-
-
-def export_pdf_to_docx(pdf_path: str, output_path: str) -> str:
-    """Reconstruct an editable DOCX using pdf2docx; layout may need cleanup."""
-    try:
-        from pdf2docx import Converter
-    except ImportError as exc:
-        raise OfficeBridgeError("The bundled PDF-to-Word converter is missing.") from exc
-    converter = Converter(pdf_path)
-    try:
-        converter.convert(output_path)
-    finally:
-        converter.close()
-    if not os.path.isfile(output_path) or os.path.getsize(output_path) == 0:
-        raise OfficeBridgeError("PDF-to-Word conversion did not produce a DOCX file.")
-    return output_path
-
-
-def export_current_to_pages(pdf_path: str, original_pages: str, output_pages: str, work_dir: str) -> str:
-    """Convert the edited PDF back to Pages, preserving the original package as the base."""
-    intermediate = os.path.join(work_dir, Path(output_pages).stem + ".docx")
-    export_pdf_to_docx(pdf_path, intermediate)
-    return docx_to_pages(intermediate, original_pages, output_pages)
