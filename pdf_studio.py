@@ -7809,7 +7809,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
         i = self.tabs.indexOf(tab)
         if i < 0:
             return
-        name = os.path.basename(tab.path) if tab.path else (tab.title or "Untitled")
+        name = tab.title if tab.source_path and tab.title else (os.path.basename(tab.path) if tab.path else (tab.title or "Untitled"))
         self.tabs.setTabText(i, ("● " if tab.dirty else "") + name)
         self.tabs.setTabToolTip(i, tab.path or name)
         if tab is self.cur_tab():
