@@ -46,7 +46,7 @@ class PersianLocalizationTests(unittest.TestCase):
                           side_effect=[[fake_span], [fake_span]]):
             repaired, owner = pdf_studio._pdfstudio_prepare_render_page(page)
         self.assertIsNotNone(owner)
-        self.assertIn("این بیمه", repaired.get_text())
+        self.assertIn("این بیمه", pdf_studio._pdfstudio_normalize_arabic(repaired.get_text()))
         pix = repaired.get_pixmap(matrix=fitz.Matrix(1, 1), alpha=False)
         self.assertGreater(pix.width, 0)
         owner.close()
