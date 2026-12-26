@@ -119,7 +119,7 @@ def _word_to_pdf(source: str, output_pdf: str) -> str:
             # Aspose.Words FOSS exposes PDF rendering through LdmPdfWriter;
             # Document.save(SaveFormat.PDF) belongs to a different API and fails.
             from aspose.words_foss.pdf_writer import LdmPdfWriter
-            LdmPdfWriter().write(document, output_pdf)
+            LdmPdfWriter().write(document.light_document_model, output_pdf)
         finally:
             if input_path != source:
                 try:
