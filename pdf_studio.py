@@ -5610,6 +5610,7 @@ class DocTab(QWidget):
         first, skipped, was_dirty = at, [], self.dirty
         self.snapshot()
         for p in paths:
+            office_dir = None
             try:
                 if p.lower().endswith(IMG_EXT):
                     self._image_page(p, at)
@@ -5627,6 +5628,9 @@ class DocTab(QWidget):
                         at += len(src)
             except Exception as e:
                 skipped.append(f"{os.path.basename(p)} ({e})")
+            finally:
+                if office_dir:
+                    shutil.rmtree(office_dir, ignore_errors=True)
         if at == first:                                     # nothing was added -> drop the useless snapshot
             self.undo_stack.pop()
             self.set_dirty(was_dirty)
