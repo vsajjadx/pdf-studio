@@ -680,7 +680,7 @@ def _pdfstudio_prepare_render_page(page):
             result = target.insert_htmlbox(
                 rect, markup, css=css, archive=archive, scale_low=0.55, overlay=True
             )
-            if result[1] < 0:
+            if result[0] < 0:
                 raise RuntimeError("Arabic fallback text did not fit its original PDF text bounds")
 
         for a, b, color, width in rules:
