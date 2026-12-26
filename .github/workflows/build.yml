@@ -35,7 +35,7 @@ jobs:
         working-directory: pages-bridge
         run: cargo build --release --locked --package pages-bridge
       - name: Compile Python sources
-        run: python -m compileall -q pdf_studio.py office_bridge.py office_reader.py tests
+        run: python -m compileall -q pdf_studio.py office_bridge.py office_reader.py thumbnailer.py tests
       - name: Run complete Persian UI, dialog, and document-name regression suite
         env:
           QT_QPA_PLATFORM: offscreen
@@ -58,6 +58,16 @@ jobs:
           # PyMuPDF can contribute ICU 78 with suffixed exports. Qt 6.11 expects
           # the Windows ICU ABI (ucnv_open), so let Windows resolve its system ICU.
           Remove-Item -LiteralPath dist/PDFStudio/_internal/icuuc.dll -Force -ErrorAction SilentlyContinue
+      - name: Build the Explorer thumbnail handler
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set VS=%%i
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /LD /MT /O2 /EHsc /W3 shell\PDFStudioThumb.cpp /Fe:dist\PDFStudio\PDFStudioThumb.dll /link /DEF:shell\PDFStudioThumb.def ole32.lib gdi32.lib
+          if errorlevel 1 exit /b 1
+          del dist\PDFStudio\PDFStudioThumb.lib dist\PDFStudio\PDFStudioThumb.exp
+      - name: Smoke-test the thumbnail handler against the packaged app
+        run: python tests/thumbnail_smoke.py dist/PDFStudio
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path dist/PDFStudio -DestinationPath PDFStudio-windows.zip

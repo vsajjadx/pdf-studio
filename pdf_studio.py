@@ -21,6 +21,17 @@ Icon file:      python pdf_studio.py --export-icon pdfstudio.ico   (used for the
 """
 import sys, os, re, time, glob, tempfile, math, bisect, string, html as _html, shutil, unicodedata
 
+# Explorer thumbnail requests are answered before any window or single-instance logic.
+if __name__ == "__main__" and len(sys.argv) == 5 and sys.argv[1] == "--thumbnail":
+    import thumbnailer
+    sys.exit(thumbnailer.main(sys.argv[2:]))
+if __name__ == "__main__":
+    import thumbnailer
+    if "--uninstall" in sys.argv:
+        thumbnailer.unregister()
+    else:
+        thumbnailer.register()
+
 # A few Windows utilities (notably VPN clients) install their own Qt6Core.dll.
 # PyInstaller normally adds the bundled Qt directory to the DLL search path, but
 # the Windows loader can still resolve a same-named system DLL first.  When the

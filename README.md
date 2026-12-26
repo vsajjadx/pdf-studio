@@ -32,3 +32,7 @@ Word and Pages files are read by PDF Studio itself (`office_reader.py`); no offi
 - RTF: basic text formatting, tables and PNG/JPEG pictures.
 - DOC/DOT: text and tables; original formatting and pictures are not reproduced.
 - Pages: the embedded PDF preview when present, otherwise text (and pictures) only.
+
+### Explorer thumbnails
+
+Run `PDFStudio.exe` once: it registers `PDFStudioThumb.dll` for the current user, and Explorer then shows thumbnails for Word, RTF and Pages files. Keep the app folder together. `--uninstall` removes the registration.
