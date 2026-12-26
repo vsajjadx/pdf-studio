@@ -58,16 +58,28 @@ def _word_to_pdf(source: str, output_pdf: str) -> str:
         input_path = source
         if Path(source).suffix.lower() in {".docm", ".dotx", ".dotm"}:
             # These are OOXML ZIP packages with a different extension. The FOSS
-            # reader currently dispatches by extension, so give it a temporary
-            # .docx copy; the source and its VBA/template package remain untouched.
+            # reader dispatches by extension, so use a temporary .docx copy.
             fd, input_path = tempfile.mkstemp(suffix=".docx", prefix="pdfstudio_word_")
             os.close(fd)
             shutil.copyfile(source, input_path)
+        elif Path(source).suffix.lower() == ".rtf":
+            # Aspose FOSS's RTF reader handles OLE2-wrapped RTF, not ordinary
+            # plain-text RTF files. Extract plain RTF text with the bundled
+            # pure-Python parser, then feed it through the normal TXT reader.
+            with open(source, "rb") as stream:
+                header = stream.read(8)
+            if header.startswith(b"{\\rtf"):
+                from striprtf.striprtf import rtf_to_text
+                raw_rtf = Path(source).read_text(encoding="cp1252", errors="replace")
+                plain_text = rtf_to_text(raw_rtf, encoding="cp1252", errors="replace")
+                fd, input_path = tempfile.mkstemp(suffix=".txt", prefix="pdfstudio_rtf_")
+                with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
+                    stream.write(plain_text)
         try:
             from aspose.words_foss.pdf_writer import LdmPdfWriter
             document = aw.Document(input_path)
-            # The high-level Document loader dispatches DOC, DOCX and RTF readers
-            # by extension and exposes the Light Document Model required by the PDF writer.
+            # The high-level Document loader exposes the Light Document Model
+            # required by the PDF writer.
             LdmPdfWriter().write(document.light_document_model, output_pdf)
         finally:
             if input_path != source:
