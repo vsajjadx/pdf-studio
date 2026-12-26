@@ -3,3 +3,4 @@ pymupdf
 fonttools
 Pillow>=11.3
 pillow-heif
+pdf2docx>=0.5.8,<0.6
