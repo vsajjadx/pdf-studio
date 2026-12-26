@@ -1581,6 +1581,7 @@ def _draw_page_banded(painter, page, dest, r, rotation=0, grayscale=False, compr
     compress=True sends far less data to the printer without touching quality: only the area that
     holds content is rendered and sent, strips that are pure white are skipped (the paper is already
     white), and grayscale pages are rendered straight to 8-bit gray."""
+    page, render_owner = _pdfstudio_prepare_render_page(page)
     pr = page.rect
     dx, dy, dw, dh = dest
     rotation %= 360
@@ -1631,6 +1632,8 @@ def _draw_page_banded(painter, page, dest, r, rotation=0, grayscale=False, compr
         y += n
     if rotation:
         painter.restore()
+    if render_owner is not None:
+        render_owner.close()
 
 
 def print_pdf(parent, doc, st, docname):
