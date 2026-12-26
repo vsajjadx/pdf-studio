@@ -5,7 +5,7 @@ on:
     branches: [main]
   workflow_dispatch:
   push:
-    branches: [feature/persian-language]
+    branches: [feature/persian-language, feature/word-pages-support]
     tags: ["v*"]
 
 permissions:
