@@ -21,3 +21,6 @@ A fast PDF reader and editor for Windows, built with PyQt6 and PyMuPDF. It looks
 - **Word export.** Export PDF pages to editable `.docx` with the bundled `pdf2docx` converter. PDF reconstruction cannot restore the original semantic structure perfectly, so complex layouts may need cleanup in a Word-compatible editor.
 
 - **Standalone Apple Pages support.** Open `.pages` documents using the bundled Pages-to-DOCX engine, then render them through the bundled Word converter. Export edited PDFs back to `.pages` using the Pages write-back engine. No Apple Pages or iCloud account is required.
+
+  - **Pages write-back limits:** the bundled bridge can update document text, existing paragraph styles/lists, and text in existing table cells. It does not write newly added images/tables, added or removed table rows/columns, text boxes, charts, shapes, footnotes, comments, tracked changes, bookmarks, or multi-section documents. Those structures remain outside the bridge's supported round-trip scope; the app reports conversion errors rather than silently claiming a successful export.
+  - **Word behavior:** Word files are imported as PDF for editing. Export to DOCX reconstructs the PDF layout and cannot restore all original Word structure or macros.
