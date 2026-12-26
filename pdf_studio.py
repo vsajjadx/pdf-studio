@@ -551,11 +551,11 @@ def pix_to_qimage(pix):
 def _pdfstudio_has_arabic(text):
     """Recognize Arabic-script text, including presentation-form glyphs emitted by legacy PDFs."""
     return any(
-        "\\u0600" <= ch <= "\\u06ff"
-        or "\\u0750" <= ch <= "\\u077f"
-        or "\\u08a0" <= ch <= "\\u08ff"
-        or "\\ufb50" <= ch <= "\\ufdff"
-        or "\\ufe70" <= ch <= "\\ufeff"
+        "\u0600" <= ch <= "\u06ff"
+        or "\u0750" <= ch <= "\u077f"
+        or "\u08a0" <= ch <= "\u08ff"
+        or "\ufb50" <= ch <= "\ufdff"
+        or "\ufe70" <= ch <= "\ufeff"
         for ch in text
     )
 
