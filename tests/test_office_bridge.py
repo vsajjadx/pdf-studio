@@ -1,12 +1,51 @@
 import os
 import tempfile
 import unittest
+import zipfile
+import hashlib
 from unittest import mock
 
 import office_bridge
 
 
 class BundledOfficeBridgeTests(unittest.TestCase):
+    def _write_minimal_docx(self, path):
+        """Create a tiny real OOXML package so CI exercises the installed converter, not a mock."""
+        content_types = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>'''
+        relationships = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>'''
+        document = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+<w:p><w:r><w:t>PDF Studio offline Word conversion smoke test</w:t></w:r></w:p>
+<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>
+</w:body></w:document>'''
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as package:
+            package.writestr("[Content_Types].xml", content_types)
+            package.writestr("_rels/.rels", relationships)
+            package.writestr("word/document.xml", document)
+
+    def test_real_ooxml_word_formats_convert_without_mutating_sources(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for extension in (".docx", ".docm", ".dotx", ".dotm"):
+                with self.subTest(extension=extension):
+                    source = os.path.join(folder, "input" + extension)
+                    target = os.path.join(folder, "output" + extension + ".pdf")
+                    self._write_minimal_docx(source)
+                    with open(source, "rb") as stream:
+                        original_hash = hashlib.sha256(stream.read()).digest()
+                    office_bridge._word_to_pdf(source, target)
+                    with open(target, "rb") as stream:
+                        self.assertTrue(stream.read(5).startswith(b"%PDF-"))
+                    with open(source, "rb") as stream:
+                        self.assertEqual(hashlib.sha256(stream.read()).digest(), original_hash)
+
     def test_pages_to_docx_uses_bundled_pages_bridge(self):
         with tempfile.TemporaryDirectory() as folder:
             source = os.path.join(folder, "input.pages")
