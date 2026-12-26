@@ -19,7 +19,7 @@ class BundledOfficeBridgeTests(unittest.TestCase):
                 with open(target, "wb") as stream:
                     stream.write(b"PK\\x03\\x04")
 
-            with mock.patch.object(office_bridge, "_run", side_effect=fake_run):
+            with mock.patch.object(office_bridge, "_pages_bridge", return_value="pages-bridge.exe"), mock.patch.object(office_bridge, "_run", side_effect=fake_run):
                 self.assertEqual(office_bridge.pages_to_docx(source, target), target)
             self.assertTrue(os.path.getsize(target))
 
@@ -54,7 +54,7 @@ class BundledOfficeBridgeTests(unittest.TestCase):
                 self.assertEqual(args[1], "to-pages")
                 with open(output, "wb") as stream:
                     stream.write(b"PK\\x03\\x04")
-            with mock.patch.object(office_bridge, "_run", side_effect=fake_run):
+            with mock.patch.object(office_bridge, "_pages_bridge", return_value="pages-bridge.exe"), mock.patch.object(office_bridge, "_run", side_effect=fake_run):
                 self.assertEqual(office_bridge.docx_to_pages(docx, pages, output), output)
 
 
