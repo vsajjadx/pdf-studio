@@ -8065,6 +8065,8 @@ class Main(DarkTitleBarMixin, QMainWindow):
             self.addAction(_a)
         acts = {
             "File": [self._act("Open…", self.open_dialog, "Ctrl+O", icon=SP.SP_DialogOpenButton),
+                     self._act("Open original in Word / Pages…", self.open_source_document),
+                     self._act("Export to Word (.docx)…", self.export_current_to_word),
                      self._act("Save", call("save"), "Ctrl+S", icon=SP.SP_DialogSaveButton),
                      self._act("Save As…", call("save_as"), "Ctrl+Shift+S", icon=SP.SP_DialogSaveAllButton),
                      self._act("Print…", self.print_doc, "Ctrl+P", icon=print_icon)],
@@ -8129,8 +8131,50 @@ class Main(DarkTitleBarMixin, QMainWindow):
         self._refresh_localized_windows()
 
     def open_dialog(self):
-        ps, _ = QFileDialog.getOpenFileNames(self, "Open PDF", "", "PDF (*.pdf)")
+        patterns = " ".join("*" + ext for ext in OPEN_EXT)
+        ps, _ = QFileDialog.getOpenFileNames(self, "Open documents", "",
+            f"Supported documents ({patterns});;PDF (*.pdf);;Word/OpenDocument (*.doc *.docx *.docm *.rtf *.odt *.ott);;Apple Pages (*.pages);;All files (*)")
         self.open_paths(ps)
+
+    def open_source_document(self):
+        tab = self.cur_tab()
+        if not tab or not tab.source_path:
+            QMessageBox.information(self, "Office document", "This tab was not opened from a Word or Pages file.")
+            return
+        try:
+            open_in_word_processor(tab.source_path)
+        except OfficeBridgeError as e:
+            QMessageBox.warning(self, "Office document", str(e))
+
+    def export_current_to_word(self):
+        tab = self.cur_tab()
+        if not tab or not tab.doc:
+            return
+        base = os.path.splitext(tab.title or os.path.basename(tab.path or "Document"))[0]
+        path, _ = QFileDialog.getSaveFileName(self, "Export to Word", base + ".docx", "Word document (*.docx)")
+        if not path:
+            return
+        if not path.lower().endswith(".docx"):
+            path += ".docx"
+        temporary = None
+        try:
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            source = tab.path
+            if tab.dirty:
+                fd, temporary = tempfile.mkstemp(suffix=".pdf", prefix="pdfstudio_word_export_")
+                os.close(fd)
+                tab._commit_editor()
+                tab.doc.save(temporary, garbage=3, deflate=True)
+                source = temporary
+            export_pdf_to_docx(source, path)
+            self.statusBar().showMessage("Exported Word document: " + path, 6000)
+        except OfficeBridgeError as e:
+            QMessageBox.warning(self, "Word export", str(e))
+        finally:
+            QApplication.restoreOverrideCursor()
+            if temporary:
+                try: os.remove(temporary)
+                except OSError: pass
 
     def print_doc(self, pages=None):
         t = self.cur_tab()
