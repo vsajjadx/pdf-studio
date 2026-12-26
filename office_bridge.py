@@ -64,7 +64,7 @@ def _word_to_pdf(source: str, output_pdf: str) -> str:
             os.close(fd)
             shutil.copyfile(source, input_path)
         try:
-            from aspose.words_foss import DocumentReader
+            from aspose.words_foss.docx_reader import DocumentReader
             from aspose.words_foss.pdf_writer import LdmPdfWriter
             reader = DocumentReader()
             reader.load_file(input_path)
