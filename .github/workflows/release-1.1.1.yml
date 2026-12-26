@@ -27,6 +27,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pyinstaller
       - name: Build bundled Pages converter
+        working-directory: pages-bridge
         run: cargo build --release --locked --package pages-bridge
       - name: Package the Windows editor
         run: >
