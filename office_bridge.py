@@ -54,7 +54,7 @@ def _run(args: list[str], timeout: int = 180) -> None:
 
 def _word_to_pdf(source: str, output_pdf: str) -> str:
     try:
-        import aspose_words_foss as aw
+        import aspose.words_foss as aw
         input_path = source
         if Path(source).suffix.lower() in {".docm", ".dotx", ".dotm"}:
             # These are OOXML ZIP packages with a different extension. The FOSS
