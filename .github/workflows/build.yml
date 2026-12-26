@@ -34,27 +34,6 @@ jobs:
       - name: Build bundled Pages converter
         working-directory: pages-bridge
         run: cargo build --release --locked --package pages-bridge
-      - name: Download and extract private LibreOffice runtime
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $version = '26.8.4'
-          $url = "https://download.documentfoundation.org/libreoffice/stable/$version/win/x86_64/LibreOffice_$($version)_Win_x86-64.msi"
-          $msi = Join-Path $env:RUNNER_TEMP 'LibreOffice.msi'
-          $extract = Join-Path $env:GITHUB_WORKSPACE 'vendor/LibreOfficeExtract'
-          $target = Join-Path $env:GITHUB_WORKSPACE 'vendor/LibreOffice'
-          New-Item -ItemType Directory -Force -Path $extract | Out-Null
-          Invoke-WebRequest -Uri $url -OutFile $msi
-          $process = Start-Process msiexec.exe -ArgumentList @('/a', $msi, '/qn', "TARGETDIR=$extract") -Wait -PassThru
-          if ($process.ExitCode -notin @(0, 3010)) { throw "LibreOffice MSI extraction failed: $($process.ExitCode)" }
-          $soffice = Get-ChildItem -Path $extract -Filter soffice.exe -Recurse | Select-Object -First 1
-          if (-not $soffice) { throw 'Extracted LibreOffice package does not contain soffice.exe' }
-          $loRoot = Split-Path (Split-Path $soffice.FullName -Parent) -Parent
-          if (Test-Path $target) { Remove-Item $target -Recurse -Force }
-          Move-Item $loRoot $target
-          if (-not (Test-Path (Join-Path $target 'program/soffice.exe'))) { throw 'LibreOffice extraction layout is not recognized' }
-          Remove-Item $extract -Recurse -Force -ErrorAction SilentlyContinue
-          Write-Host "Bundled engine: $target"
       - name: Compile Python sources
         run: python -m compileall -q pdf_studio.py tests
       - name: Run complete Persian UI, dialog, and document-name regression suite
@@ -63,7 +42,7 @@ jobs:
           PYTHONUTF8: "1"
         run: python -m unittest discover -s tests -v
       - name: Build
-        run: pyinstaller --noconfirm --onedir --windowed --noupx --runtime-hook pdfstudio_rthook.py --add-data "vendor/LibreOffice;LibreOffice" --add-binary "pages-bridge/target/release/pages-bridge.exe;." --exclude-module pymupdf4llm --exclude-module pymupdf.layout --exclude-module pymupdf_layout --exclude-module onnxruntime --exclude-module networkx --exclude-module yaml --exclude-module psutil --exclude-module tabulate --exclude-module tkinter --exclude-module unittest --exclude-module pydoc --hidden-import fontTools.subset --collect-submodules fontTools.ttLib --collect-submodules pdf2docx --collect-all aspose.words_foss --collect-all striprtf --name PDFStudio --icon pdfstudio.ico pdf_studio.py
+        run: pyinstaller --noconfirm --onedir --windowed --noupx --runtime-hook pdfstudio_rthook.py --add-binary "pages-bridge/target/release/pages-bridge.exe;." --exclude-module pymupdf4llm --exclude-module pymupdf.layout --exclude-module pymupdf_layout --exclude-module onnxruntime --exclude-module networkx --exclude-module yaml --exclude-module psutil --exclude-module tabulate --exclude-module tkinter --exclude-module unittest --exclude-module pydoc --hidden-import fontTools.subset --collect-submodules fontTools.ttLib --collect-submodules pdf2docx --collect-all aspose.words_foss --collect-all striprtf --name PDFStudio --icon pdfstudio.ico pdf_studio.py
       - name: Keep Qt's ICU binding compatible with Windows
         shell: pwsh
         run: |

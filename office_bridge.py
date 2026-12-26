@@ -76,11 +76,9 @@ def _word_to_pdf(source: str, output_pdf: str) -> str:
                 with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
                     stream.write(plain_text)
         try:
-            from aspose.words_foss.pdf_writer import LdmPdfWriter
             document = aw.Document(input_path)
-            # The high-level Document loader exposes the Light Document Model
-            # required by the PDF writer.
-            LdmPdfWriter().write(document.light_document_model, output_pdf)
+            # Render the parsed Word model directly in-process; no Office executable.
+            document.save(output_pdf, aw.SaveFormat.PDF)
         finally:
             if input_path != source:
                 try:
@@ -113,73 +111,41 @@ def docx_to_pages(source_docx: str, original_pages: str, output_pages: str) -> s
     return output_pages
 
 
-def _libreoffice_executable() -> str:
-    """Locate the private, bundled LibreOffice runtime (or a developer PATH copy)."""
-    root = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-    names = ("soffice.exe", "soffice") if os.name == "nt" else ("soffice", "soffice.exe")
-    candidates = []
-    for name in names:
-        candidates.extend((
-            os.path.join(root, "LibreOffice", "program", name),
-            os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor", "LibreOffice", "program", name),
-        ))
-    for candidate in candidates:
-        if os.path.isfile(candidate):
-            return candidate
-    from_path = shutil.which("soffice") or shutil.which("soffice.exe")
-    if from_path:
-        return from_path
-    raise OfficeBridgeError(
-        "The bundled Office document engine is missing. Reinstall the complete PDF Studio package."
-    )
 
-
-def _libreoffice_to_pdf(source: str, output_pdf: str) -> str:
-    """Import legacy DOC, OOXML, RTF and Apple Pages with the same tested engine."""
-    output_dir = os.path.dirname(os.path.abspath(output_pdf))
-    os.makedirs(output_dir, exist_ok=True)
-    profile_dir = tempfile.mkdtemp(prefix="pdfstudio_lo_profile_")
+def export_pdf_to_docx(pdf_path: str, output_path: str) -> str:
+    """Reconstruct an editable DOCX using pdf2docx; layout may need cleanup."""
     try:
-        profile_uri = Path(profile_dir).resolve().as_uri()
-        args = [
-            _libreoffice_executable(), "--headless", "--nologo", "--nodefault",
-            "--nofirststartwizard", f"-env:UserInstallation={profile_uri}",
-            "--convert-to", "pdf:writer_pdf_Export", "--outdir", output_dir,
-            os.path.abspath(source),
-        ]
-        try:
-            result = subprocess.run(
-                args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                timeout=240, check=False,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise OfficeBridgeError(f"Office engine could not convert {Path(source).name}: {exc}") from exc
-        produced = os.path.join(output_dir, Path(source).stem + ".pdf")
-        if result.returncode != 0 or not os.path.isfile(produced):
-            detail = (result.stderr or result.stdout or "No PDF was produced").strip()
-            raise OfficeBridgeError(f"Could not convert {Path(source).suffix.upper()} to PDF: {detail[-2500:]}")
-        if os.path.normcase(os.path.abspath(produced)) != os.path.normcase(os.path.abspath(output_pdf)):
-            shutil.move(produced, output_pdf)
-        if os.path.getsize(output_pdf) < 8:
-            raise OfficeBridgeError("The bundled Office engine produced an empty PDF.")
-        with open(output_pdf, "rb") as stream:
-            if not stream.read(5).startswith(b"%PDF-"):
-                raise OfficeBridgeError("The Office engine output is not a valid PDF.")
-        return output_pdf
+        from pdf2docx import Converter
+    except ImportError as exc:
+        raise OfficeBridgeError("The bundled PDF-to-Word converter is missing.") from exc
+    converter = Converter(pdf_path)
+    try:
+        converter.convert(output_path)
     finally:
-        shutil.rmtree(profile_dir, ignore_errors=True)
+        converter.close()
+    if not os.path.isfile(output_path) or os.path.getsize(output_path) == 0:
+        raise OfficeBridgeError("PDF-to-Word conversion did not produce a DOCX file.")
+    return output_path
 
 
-def import_to_pdf(source: str, output_dir: str) -> str:
-    """Convert supported Word and Pages documents with the private bundled office engine."""
+def export_current_to_pages(pdf_path: str, original_pages: str, output_pages: str, work_dir: str) -> str:
+    """Convert the edited PDF back to Pages, preserving the original package as the base."""
+    intermediate = os.path.join(work_dir, Path(output_pages).stem + ".docx")
+    export_pdf_to_docx(pdf_path, intermediate)
+    return docx_to_pages(intermediate, original_pages, output_pages)def import_to_pdf(source: str, output_dir: str) -> str:
+    """Convert Word documents in-process; Pages uses its bundled parser."""
     source = os.path.abspath(source)
     ext = Path(source).suffix.lower()
     if ext not in OFFICE_EXTENSIONS:
         raise OfficeBridgeError(f"Unsupported office extension: {ext}")
     os.makedirs(output_dir, exist_ok=True)
     target = os.path.join(output_dir, Path(source).stem + ".pdf")
-    return _libreoffice_to_pdf(source, target)
+    if ext == ".pages":
+        with tempfile.TemporaryDirectory(prefix="pdfstudio_pages_") as work:
+            intermediate = os.path.join(work, Path(source).stem + ".docx")
+            pages_to_docx(source, intermediate)
+            return _word_to_pdf(intermediate, target)
+    return _word_to_pdf(source, target)
 
 
 def export_pdf_to_docx(pdf_path: str, output_path: str) -> str:
