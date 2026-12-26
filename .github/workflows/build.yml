@@ -67,7 +67,14 @@ jobs:
           if errorlevel 1 exit /b 1
           del dist\PDFStudio\PDFStudioThumb.lib dist\PDFStudio\PDFStudioThumb.exp
       - name: Smoke-test the thumbnail handler against the packaged app
-        run: python tests/thumbnail_smoke.py dist/PDFStudio
+        shell: bash
+        run: |
+          if ! python tests/thumbnail_smoke.py dist/PDFStudio > smoke.log 2>&1; then
+            cat smoke.log
+            echo "::error title=Smoke failed::$(tail -c 2000 smoke.log | tr -d '\r' | tr '\n' ' ')"
+            exit 1
+          fi
+          cat smoke.log
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path dist/PDFStudio -DestinationPath PDFStudio-windows.zip

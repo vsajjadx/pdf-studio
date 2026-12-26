@@ -78,6 +78,11 @@ def main(args) -> int:
         make_thumbnail(args[0], args[1], int(args[2]))
         return 0
     except Exception:
+        log = os.environ.get("PDFSTUDIO_THUMB_LOG")
+        if log:
+            import traceback
+            with open(log, "a", encoding="utf-8") as stream:
+                traceback.print_exc(file=stream)
         return 1                                   # Explorer then shows the normal icon
 
 
