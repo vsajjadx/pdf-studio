@@ -73,17 +73,26 @@ class BundledOfficeBridgeTests(unittest.TestCase):
             with open(target, "rb") as stream:
                 self.assertTrue(stream.read(5).startswith(b"%PDF-"))
 
-    def test_all_word_and_pages_extensions_use_the_bundled_office_engine(self):
+    def test_all_supported_extensions_route_to_their_converter(self):
         with tempfile.TemporaryDirectory() as folder:
             for extension in sorted(office_bridge.OFFICE_EXTENSIONS):
                 with self.subTest(extension=extension):
                     source = os.path.join(folder, 'input' + extension)
                     output_dir = os.path.join(folder, 'out' + extension.replace('.', '_'))
+                    os.makedirs(output_dir)
                     open(source, 'wb').close()
                     expected = os.path.join(output_dir, 'input.pdf')
-                    with mock.patch.object(office_bridge, '_libreoffice_to_pdf', return_value=expected) as convert:
-                        self.assertEqual(office_bridge.import_to_pdf(source, output_dir), expected)
-                        convert.assert_called_once_with(source, expected)
+                    if extension == ".pages":
+                        def pages_to_docx(src, dst):
+                            open(dst, "wb").write(b"PK\\x03\\x04")
+                            return dst
+                        with mock.patch.object(office_bridge, "pages_to_docx", side_effect=pages_to_docx), mock.patch.object(office_bridge, "_word_to_pdf", return_value=expected) as convert:
+                            self.assertEqual(office_bridge.import_to_pdf(source, output_dir), expected)
+                            convert.assert_called_once()
+                    else:
+                        with mock.patch.object(office_bridge, "_word_to_pdf", return_value=expected) as convert:
+                            self.assertEqual(office_bridge.import_to_pdf(source, output_dir), expected)
+                            convert.assert_called_once_with(source, expected)
 
     def test_word_import_routes_to_in_process_converter(self):
         with tempfile.TemporaryDirectory() as folder:

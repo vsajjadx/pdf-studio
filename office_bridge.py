@@ -52,19 +52,70 @@ def _run(args: list[str], timeout: int = 180) -> None:
         raise OfficeBridgeError(detail[-3000:])
 
 
+def _rtf_to_pdf(source: str, output_pdf: str) -> str:
+    """Convert RTF text to PDF in-process using bundled Python libraries."""
+    try:
+        from striprtf.striprtf import rtf_to_text
+        import fitz
+
+        raw = Path(source).read_text(encoding="latin-1")
+        plain = rtf_to_text(raw, errors="replace")
+        if not plain.strip():
+            raise ValueError("The RTF document contains no readable text.")
+        pdf = fitz.open()
+        try:
+            page = pdf.new_page()
+            margin, font_size, line_height = 54, 10, 15
+            y = margin
+            max_width = page.rect.width - 2 * margin
+            for paragraph in plain.replace("\\r", "").split("\\n"):
+                words = paragraph.split()
+                if not words:
+                    y += line_height
+                    continue
+                lines = []
+                current = ""
+                for word in words:
+                    candidate = (current + " " + word).strip()
+                    if current and fitz.get_text_length(candidate, fontname="helv", fontsize=font_size) > max_width:
+                        lines.append(current)
+                        current = word
+                    else:
+                        current = candidate
+                if current:
+                    lines.append(current)
+                for line in lines:
+                    if y + line_height > page.rect.height - margin:
+                        page = pdf.new_page()
+                        y = margin
+                    page.insert_text((margin, y), line, fontsize=font_size, fontname="helv")
+                    y += line_height
+                y += 5
+            pdf.save(output_pdf, garbage=4, deflate=True)
+        finally:
+            pdf.close()
+    except Exception as exc:
+        raise OfficeBridgeError(f"Could not convert RTF to PDF: {exc}") from exc
+    if not os.path.isfile(output_pdf) or os.path.getsize(output_pdf) < 8:
+        raise OfficeBridgeError("The bundled RTF converter did not produce a valid PDF.")
+    with open(output_pdf, "rb") as stream:
+        if not stream.read(5).startswith(b"%PDF-"):
+            raise OfficeBridgeError("The RTF converter output is not a valid PDF.")
+    return output_pdf
+
+
 def _word_to_pdf(source: str, output_pdf: str) -> str:
+    if Path(source).suffix.lower() == ".rtf":
+        return _rtf_to_pdf(source, output_pdf)
     try:
         import aspose.words_foss as aw
         input_path = source
         if Path(source).suffix.lower() in {".docm", ".dotx", ".dotm"}:
-            # These are OOXML ZIP packages with a different extension. The FOSS
-            # reader dispatches by extension, so use a temporary .docx copy.
             fd, input_path = tempfile.mkstemp(suffix=".docx", prefix="pdfstudio_word_")
             os.close(fd)
             shutil.copyfile(source, input_path)
         try:
             document = aw.Document(input_path)
-            # Render the parsed Word model directly in-process; no Office executable.
             document.save(output_pdf, aw.SaveFormat.PDF)
         finally:
             if input_path != source:
