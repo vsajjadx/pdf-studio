@@ -86,12 +86,14 @@ class BundledOfficeBridgeTests(unittest.TestCase):
             fake_aspose.__path__ = []
             fake_words = types.ModuleType("aspose.words_foss")
             fake_words.__path__ = []
-            fake_words.DocumentReader = FakeReader
+            fake_docx_reader = types.ModuleType("aspose.words_foss.docx_reader")
+            fake_docx_reader.DocumentReader = FakeReader
             fake_pdf_writer = types.ModuleType("aspose.words_foss.pdf_writer")
             fake_pdf_writer.LdmPdfWriter = FakePdfWriter
             with mock.patch.dict("sys.modules", {
                     "aspose": fake_aspose,
                     "aspose.words_foss": fake_words,
+                    "aspose.words_foss.docx_reader": fake_docx_reader,
                     "aspose.words_foss.pdf_writer": fake_pdf_writer}):
                 self.assertEqual(office_bridge._word_to_pdf(source, target), target)
             with open(target, "rb") as stream:
