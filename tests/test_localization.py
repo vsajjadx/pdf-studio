@@ -28,6 +28,23 @@ class PersianLocalizationTests(unittest.TestCase):
         cls.main.close()
         cls.app.processEvents()
 
+    def test_arabic_presentation_forms_are_detected_and_normalized(self):
+        self.assertTrue(pdf_studio._pdfstudio_has_arabic("ﺍﯾﻦ ﺑﯿﻤﻪ"))
+        self.assertTrue(pdf_studio._pdfstudio_has_arabic("فارسی"))
+        self.assertFalse(pdf_studio._pdfstudio_has_arabic("English 123"))
+        self.assertEqual(pdf_studio._pdfstudio_normalize_arabic("ﺍﯾﻦ ﺑﯿﻤﻪ"), "این بیمه")
+
+    def test_render_fallback_does_not_mutate_source_pdf(self):
+        fitz = pdf_studio._ensure_fitz()
+        doc = fitz.open()
+        page = doc.new_page()
+        page.insert_text((40, 40), "Source document must remain unchanged")
+        before = doc.tobytes()
+        pix = pdf_studio._pdfstudio_get_pixmap(page, matrix=fitz.Matrix(1, 1), alpha=False)
+        self.assertGreater(pix.width, 0)
+        self.assertEqual(doc.tobytes(), before)
+        doc.close()
+
     def test_document_names_are_not_translated(self):
         tabs = QTabWidget()
         tabs.addTab(QWidget(), "File")
