@@ -41,14 +41,20 @@ jobs:
           $version = '26.8.1'
           $url = "https://download.documentfoundation.org/libreoffice/stable/$version/win/x86_64/LibreOffice_$($version)_Win_x86-64.msi"
           $msi = Join-Path $env:RUNNER_TEMP 'LibreOffice.msi'
+          $extract = Join-Path $env:GITHUB_WORKSPACE 'vendor/LibreOfficeExtract'
           $target = Join-Path $env:GITHUB_WORKSPACE 'vendor/LibreOffice'
-          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          New-Item -ItemType Directory -Force -Path $extract | Out-Null
           Invoke-WebRequest -Uri $url -OutFile $msi
-          $process = Start-Process msiexec.exe -ArgumentList @('/a', $msi, '/qn', "TARGETDIR=$target") -Wait -PassThru
+          $process = Start-Process msiexec.exe -ArgumentList @('/a', $msi, '/qn', "TARGETDIR=$extract") -Wait -PassThru
           if ($process.ExitCode -notin @(0, 3010)) { throw "LibreOffice MSI extraction failed: $($process.ExitCode)" }
-          $soffice = Get-ChildItem -Path $target -Filter soffice.exe -Recurse | Select-Object -First 1
+          $soffice = Get-ChildItem -Path $extract -Filter soffice.exe -Recurse | Select-Object -First 1
           if (-not $soffice) { throw 'Extracted LibreOffice package does not contain soffice.exe' }
-          Write-Host "Bundled engine: $($soffice.FullName)"
+          $loRoot = Split-Path (Split-Path $soffice.FullName -Parent) -Parent
+          if (Test-Path $target) { Remove-Item $target -Recurse -Force }
+          Move-Item $loRoot $target
+          if (-not (Test-Path (Join-Path $target 'program/soffice.exe'))) { throw 'LibreOffice extraction layout is not recognized' }
+          Remove-Item $extract -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host "Bundled engine: $target"
       - name: Compile Python sources
         run: python -m compileall -q pdf_studio.py tests
       - name: Run complete Persian UI, dialog, and document-name regression suite
