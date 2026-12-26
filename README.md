@@ -24,3 +24,10 @@ A fast PDF reader and editor for Windows, built with PyQt6 and PyMuPDF. It looks
 
   - **Pages compatibility:** Pages 5 (2013) and newer; iWork ’09 files are not supported. **Write-back limits:** the bundled bridge can update document text, existing paragraph styles/lists, and text in existing table cells. It does not write newly added images/tables, added or removed table rows/columns, text boxes, charts, shapes, footnotes, comments, tracked changes, bookmarks, or multi-section documents. Those structures remain outside the bridge's supported round-trip scope; the app reports conversion errors rather than silently claiming a successful export.
   - **Word behavior:** DOC, DOCX, DOCM, DOTX and DOTM are imported as PDF for editing. Export to DOCX reconstructs the PDF layout and cannot restore all original Word structure or macros. Plain-text RTF is converted through a bundled text extractor, so its original rich formatting is not retained; OLE2-wrapped RTF is handled by the Word reader.
+
+
+### Bundled Office import engine
+
+Word and Apple Pages imports are handled by a private LibreOffice runtime bundled inside the Windows distribution. This covers legacy binary `.doc`, OOXML Word formats, RTF, and `.pages` files without requiring Microsoft Office, Apple Pages, or a separately installed office suite. The runtime is extracted during the Windows build and shipped inside the application folder; it is not installed system-wide. PDF Studio starts it in headless mode with an isolated temporary profile and removes that profile after conversion.
+
+The existing Pages bridge remains responsible for writing edits back into an original `.pages` package. Import and export are separate paths: the bundled office engine handles reliable document opening, while the Pages bridge handles the constrained write-back operation.
