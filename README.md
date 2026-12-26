@@ -16,6 +16,9 @@ A fast PDF reader and editor for Windows, built with PyQt6 and PyMuPDF. It looks
 - **Drag pages out.** Drag thumbnails to a folder or the Desktop to export them as separate PDF or JPG files. Drag thumbnails to reorder.
 - **Full print dialog.** Printer, A0–A5 and custom paper sizes, orientation, scale, page range, pages per sheet, duplex with flip on the long or short edge, paper source (auto or the bypass tray), paper type, save-toner and grayscale modes, and a live preview you can drag to reposition the content and zoom with the mouse wheel. Preview adjustments can apply to all printed pages, be edited independently per page, or be copied from one page to every other page or a custom page list.
 - **Explorer integration.** Right-click several PDFs or images to combine them, or a single file to open it directly.
+- **Word and OpenDocument import.** Open `.doc`, `.docx`, `.docm`, `.rtf`, `.odt` and `.ott` files as PDFs using an installed LibreOffice. The original source stays intact and can be opened in Writer for native editing.
+- **Word export.** Export the current PDF to an editable `.docx` using `pdf2docx`; complex layouts may need adjustment in Word because PDF does not retain the original document structure.
+- **Apple Pages import.** Open `.pages` packages when they contain an embedded PDF preview. Pages packages without a preview must first be exported from Apple Pages or iCloud as PDF/Word. PDF Studio for Windows cannot author a genuine `.pages` file because Apple's Pages format is proprietary and Pages is not available as a native Windows application.
 
 ![Print dialog](docs/assets/dark-print.png)
 
