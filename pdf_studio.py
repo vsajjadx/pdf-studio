@@ -73,7 +73,7 @@ def _readable_image_extensions():
 
 IMG_EXT = _readable_image_extensions()
 ALL_EXT = (".pdf",) + IMG_EXT
-from office_bridge import OFFICE_EXTENSIONS, OfficeBridgeError, import_to_pdf, export_pdf_to_docx, open_in_word_processor
+from office_bridge import OFFICE_EXTENSIONS, OfficeBridgeError, import_to_pdf, export_pdf_to_docx, export_current_to_pages
 OPEN_EXT = ALL_EXT + tuple(sorted(OFFICE_EXTENSIONS))
 MERGE_TAG = "::merge::"                                    # first line of a hand-over: "combine the files below"
 
@@ -8070,8 +8070,8 @@ class Main(DarkTitleBarMixin, QMainWindow):
             self.addAction(_a)
         acts = {
             "File": [self._act("Open…", self.open_dialog, "Ctrl+O", icon=SP.SP_DialogOpenButton),
-                     self._act("Open original in Word / Pages…", self.open_source_document),
                      self._act("Export to Word (.docx)…", self.export_current_to_word),
+                     self._act("Export back to Apple Pages…", self.export_current_to_pages),
                      self._act("Save", call("save"), "Ctrl+S", icon=SP.SP_DialogSaveButton),
                      self._act("Save As…", call("save_as"), "Ctrl+Shift+S", icon=SP.SP_DialogSaveAllButton),
                      self._act("Print…", self.print_doc, "Ctrl+P", icon=print_icon)],
@@ -8141,16 +8141,6 @@ class Main(DarkTitleBarMixin, QMainWindow):
             f"Supported documents ({patterns});;PDF (*.pdf);;Word/OpenDocument (*.doc *.docx *.docm *.rtf *.odt *.ott);;Apple Pages (*.pages);;All files (*)")
         self.open_paths(ps)
 
-    def open_source_document(self):
-        tab = self.cur_tab()
-        if not tab or not tab.source_path:
-            QMessageBox.information(self, "Office document", "This tab was not opened from a Word or Pages file.")
-            return
-        try:
-            open_in_word_processor(tab.source_path)
-        except OfficeBridgeError as e:
-            QMessageBox.warning(self, "Office document", str(e))
-
     def export_current_to_word(self):
         tab = self.cur_tab()
         if not tab or not tab.doc:
@@ -8180,6 +8170,41 @@ class Main(DarkTitleBarMixin, QMainWindow):
             if temporary:
                 try: os.remove(temporary)
                 except OSError: pass
+
+    def export_current_to_pages(self):
+        tab = self.cur_tab()
+        if not tab or not tab.source_path or not tab.source_path.lower().endswith(".pages"):
+            QMessageBox.information(self, "Apple Pages", "Open a .pages document first to export back to its format.")
+            return
+        base = os.path.splitext(os.path.basename(tab.source_path))[0] + ".pages"
+        path, _ = QFileDialog.getSaveFileName(self, "Export to Apple Pages", base, "Apple Pages (*.pages)")
+        if not path:
+            return
+        if not path.lower().endswith(".pages"):
+            path += ".pages"
+        temporary = None
+        work = tempfile.mkdtemp(prefix="pdfstudio_pages_export_")
+        try:
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            source = tab.path
+            if tab.dirty or tab.source_path or not tab.path:
+                fd, temporary = tempfile.mkstemp(suffix=".pdf", prefix="pdfstudio_pages_export_")
+                os.close(fd)
+                tab._commit_editor()
+                tab.doc.save(temporary, garbage=3, deflate=True)
+                source = temporary
+            export_current_to_pages(source, tab.source_path, path, work)
+            self.statusBar().showMessage("Exported Apple Pages document: " + path, 6000)
+        except OfficeBridgeError as e:
+            QMessageBox.warning(self, "Apple Pages export", str(e))
+        finally:
+            QApplication.restoreOverrideCursor()
+            if temporary:
+                try:
+                    os.remove(temporary)
+                except OSError:
+                    pass
+            shutil.rmtree(work, ignore_errors=True)
 
     def print_doc(self, pages=None):
         t = self.cur_tab()
