@@ -38,7 +38,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = '26.8.1'
+          $version = '26.8.4'
           $url = "https://download.documentfoundation.org/libreoffice/stable/$version/win/x86_64/LibreOffice_$($version)_Win_x86-64.msi"
           $msi = Join-Path $env:RUNNER_TEMP 'LibreOffice.msi'
           $extract = Join-Path $env:GITHUB_WORKSPACE 'vendor/LibreOfficeExtract'
