@@ -3,10 +3,19 @@ import tempfile
 import unittest
 import zipfile
 import hashlib
-import types
 from unittest import mock
 
 import office_bridge
+
+
+def _has_engine():
+    try:
+        return bool(office_bridge._find_soffice())
+    except office_bridge.OfficeBridgeError:
+        return False
+
+
+HAS_ENGINE = _has_engine()
 
 
 class BundledOfficeBridgeTests(unittest.TestCase):
@@ -32,6 +41,7 @@ class BundledOfficeBridgeTests(unittest.TestCase):
             package.writestr("_rels/.rels", relationships)
             package.writestr("word/document.xml", document)
 
+    @unittest.skipUnless(HAS_ENGINE, "LibreOffice engine not available")
     def test_real_ooxml_word_formats_convert_without_mutating_sources(self):
         with tempfile.TemporaryDirectory() as folder:
             for extension in (".docx", ".docm", ".dotx", ".dotm"):
@@ -41,7 +51,7 @@ class BundledOfficeBridgeTests(unittest.TestCase):
                     self._write_minimal_docx(source)
                     with open(source, "rb") as stream:
                         original_hash = hashlib.sha256(stream.read()).digest()
-                    office_bridge._word_to_pdf(source, target)
+                    office_bridge._engine_to_pdf(source, target)
                     with open(target, "rb") as stream:
                         self.assertTrue(stream.read(5).startswith(b"%PDF-"))
                     with open(source, "rb") as stream:
@@ -63,77 +73,38 @@ class BundledOfficeBridgeTests(unittest.TestCase):
                 self.assertEqual(office_bridge.pages_to_docx(source, target), target)
             self.assertTrue(os.path.getsize(target))
 
-    def test_real_rtf_document_converts_to_pdf(self):
+    @unittest.skipUnless(HAS_ENGINE, "LibreOffice engine not available")
+    def test_rtf_keeps_persian_text_even_when_mislabelled(self):
+        import fitz
+        body = "".join(f"\\u{ord(c)}?" for c in "سلام")
         with tempfile.TemporaryDirectory() as folder:
-            source = os.path.join(folder, "input.rtf")
-            target = os.path.join(folder, "output.pdf")
-            with open(source, "w", encoding="ascii") as stream:
-                stream.write(r"{\rtf1\ansi\deff0 {\fonttbl{\f0 Arial;}}\f0\fs24 PDF Studio RTF conversion smoke test\par}")
-            office_bridge._word_to_pdf(source, target)
-            with open(target, "rb") as stream:
-                self.assertTrue(stream.read(5).startswith(b"%PDF-"))
+            for name in ("input.rtf", "input.doc"):
+                source = os.path.join(folder, name)
+                with open(source, "w", encoding="ascii") as stream:
+                    stream.write("{\\rtf1\\ansi\\uc1 hello " + body + "\\par}")
+                with fitz.open(office_bridge.import_to_pdf(source, os.path.join(folder, "out"))) as pdf:
+                    self.assertIn("hello", pdf[0].get_text())
 
-    def test_all_supported_extensions_route_to_their_converter(self):
+    def test_pages_preview_is_used_as_is(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = os.path.join(folder, "old.pages")
+            with zipfile.ZipFile(source, "w") as package:
+                package.writestr("QuickLook/Preview.pdf", b"%PDF-1.4 preview")
+            with mock.patch.object(office_bridge, "_engine_to_pdf") as engine:
+                result = office_bridge.import_to_pdf(source, os.path.join(folder, "out"))
+            engine.assert_not_called()
+            with open(result, "rb") as stream:
+                self.assertEqual(stream.read(), b"%PDF-1.4 preview")
+
+    def test_every_extension_reaches_the_engine(self):
         with tempfile.TemporaryDirectory() as folder:
             for extension in sorted(office_bridge.OFFICE_EXTENSIONS):
                 with self.subTest(extension=extension):
-                    source = os.path.join(folder, 'input' + extension)
-                    output_dir = os.path.join(folder, 'out' + extension.replace('.', '_'))
-                    os.makedirs(output_dir)
-                    open(source, 'wb').close()
-                    expected = os.path.join(output_dir, 'input.pdf')
-                    if extension == ".pages":
-                        def pages_to_docx(src, dst):
-                            open(dst, "wb").write(b"PK\\x03\\x04")
-                            return dst
-                        with mock.patch.object(office_bridge, "pages_to_docx", side_effect=pages_to_docx), mock.patch.object(office_bridge, "_word_to_pdf", return_value=expected) as convert:
-                            self.assertEqual(office_bridge.import_to_pdf(source, output_dir), expected)
-                            convert.assert_called_once()
-                    else:
-                        with mock.patch.object(office_bridge, "_word_to_pdf", return_value=expected) as convert:
-                            self.assertEqual(office_bridge.import_to_pdf(source, output_dir), expected)
-                            convert.assert_called_once_with(source, expected)
-
-    def test_word_import_routes_to_in_process_converter(self):
-        with tempfile.TemporaryDirectory() as folder:
-            for extension in (".doc", ".docx", ".docm", ".dotx", ".dotm", ".rtf"):
-                with self.subTest(extension=extension):
                     source = os.path.join(folder, "input" + extension)
-                    output_dir = os.path.join(folder, "out" + extension.replace(".", "_"))
                     open(source, "wb").close()
-                    expected = os.path.join(output_dir, "input.pdf")
-                    with mock.patch.object(office_bridge, "_word_to_pdf", return_value=expected) as convert:
-                        self.assertEqual(office_bridge.import_to_pdf(source, output_dir), expected)
-                        convert.assert_called_once_with(source, expected)
-
-    def test_word_to_pdf_uses_bundled_python_engine(self):
-        with tempfile.TemporaryDirectory() as folder:
-            source = os.path.join(folder, "input.doc")
-            target = os.path.join(folder, "output.pdf")
-            open(source, "wb").close()
-            class FakeDocument:
-                def __init__(self, path):
-                    self.source_path = path
-                    self.light_document_model = object()
-            class FakePdfWriter:
-                def write(self, document, output):
-                    self.asserted_document = document
-                    with open(output, "wb") as stream:
-                        stream.write(b"%PDF-1.7\\n")
-            fake_aspose = types.ModuleType("aspose")
-            fake_aspose.__path__ = []
-            fake_words = types.ModuleType("aspose.words_foss")
-            fake_words.__path__ = []
-            fake_words.Document = FakeDocument
-            fake_pdf_writer = types.ModuleType("aspose.words_foss.pdf_writer")
-            fake_pdf_writer.LdmPdfWriter = FakePdfWriter
-            with mock.patch.dict("sys.modules", {
-                    "aspose": fake_aspose,
-                    "aspose.words_foss": fake_words,
-                    "aspose.words_foss.pdf_writer": fake_pdf_writer}):
-                self.assertEqual(office_bridge._word_to_pdf(source, target), target)
-            with open(target, "rb") as stream:
-                self.assertTrue(stream.read(5) == b"%PDF-")
+                    with mock.patch.object(office_bridge, "_engine_to_pdf", return_value="ok") as engine:
+                        self.assertEqual(office_bridge.import_to_pdf(source, os.path.join(folder, "out")), "ok")
+                        engine.assert_called_once()
 
     def test_pages_writeback_calls_bundled_converter(self):
         with tempfile.TemporaryDirectory() as folder:

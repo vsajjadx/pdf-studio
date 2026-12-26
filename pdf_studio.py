@@ -8158,7 +8158,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
     def open_dialog(self):
         patterns = " ".join("*" + ext for ext in OPEN_EXT)
         ps, _ = QFileDialog.getOpenFileNames(self, "Open documents", "",
-            f"Supported documents ({patterns});;PDF (*.pdf);;Word documents (*.doc *.docx *.docm *.dotx *.dotm *.rtf);;Apple Pages (*.pages);;All files (*)")
+            f"Supported documents ({patterns});;PDF (*.pdf);;Word documents (*.doc *.docx *.docm *.dotx *.dotm *.dot *.rtf);;Apple Pages (*.pages);;All files (*)")
         self.open_paths(ps)
 
     def export_current_to_word(self):

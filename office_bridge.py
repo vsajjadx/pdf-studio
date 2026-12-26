@@ -10,9 +10,10 @@ import subprocess
 import sys
 import tempfile
 import shutil
+import zipfile
 from pathlib import Path
 
-WORD_EXTENSIONS = {".doc", ".docx", ".docm", ".dotx", ".dotm", ".rtf"}
+WORD_EXTENSIONS = {".doc", ".docx", ".docm", ".dotx", ".dotm", ".dot", ".rtf"}
 PAGES_EXTENSIONS = {".pages"}
 OFFICE_EXTENSIONS = WORD_EXTENSIONS | PAGES_EXTENSIONS
 
@@ -52,87 +53,101 @@ def _run(args: list[str], timeout: int = 180) -> None:
         raise OfficeBridgeError(detail[-3000:])
 
 
-def _rtf_to_pdf(source: str, output_pdf: str) -> str:
-    """Convert RTF text to PDF in-process using bundled Python libraries."""
+def _find_soffice() -> str:
+    """Locate the LibreOffice engine shipped inside the application folder."""
+    override = os.environ.get("PDFSTUDIO_SOFFICE")
+    if override and os.path.isfile(override):
+        return override
+    roots = [getattr(sys, "_MEIPASS", None), os.path.dirname(os.path.abspath(sys.executable)),
+             os.path.dirname(os.path.abspath(__file__))]
+    names = ("soffice.com", "soffice.exe") if os.name == "nt" else ("soffice",)
+    for root in filter(None, roots):
+        for name in names:
+            candidate = os.path.join(root, "LibreOffice", "program", name)
+            if os.path.isfile(candidate):
+                return candidate
+    if not getattr(sys, "frozen", False):          # running from source
+        found = shutil.which("soffice")
+        if found:
+            return found
+    raise OfficeBridgeError("The bundled document engine is missing from this PDF Studio build.")
+
+
+def _run_engine(args: list[str], timeout: int = 300) -> str:
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+    frozen_windows = os.name == "nt" and getattr(sys, "frozen", False)
+    if frozen_windows:                             # don't leak PyInstaller's DLL folder to the child
+        import ctypes
+        ctypes.windll.kernel32.SetDllDirectoryW(None)
     try:
-        from striprtf.striprtf import rtf_to_text
-        import fitz
-
-        raw = Path(source).read_text(encoding="latin-1")
-        plain = rtf_to_text(raw, errors="replace")
-        if not plain.strip():
-            raise ValueError("The RTF document contains no readable text.")
-        pdf = fitz.open()
-        try:
-            page = pdf.new_page()
-            margin, font_size, line_height = 54, 10, 15
-            y = margin
-            max_width = page.rect.width - 2 * margin
-            for paragraph in plain.replace("\\r", "").split("\\n"):
-                words = paragraph.split()
-                if not words:
-                    y += line_height
-                    continue
-                lines = []
-                current = ""
-                for word in words:
-                    candidate = (current + " " + word).strip()
-                    if current and fitz.get_text_length(candidate, fontname="helv", fontsize=font_size) > max_width:
-                        lines.append(current)
-                        current = word
-                    else:
-                        current = candidate
-                if current:
-                    lines.append(current)
-                for line in lines:
-                    if y + line_height > page.rect.height - margin:
-                        page = pdf.new_page()
-                        y = margin
-                    page.insert_text((margin, y), line, fontsize=font_size, fontname="helv")
-                    y += line_height
-                y += 5
-            pdf.save(output_pdf, garbage=4, deflate=True)
-        finally:
-            pdf.close()
-    except Exception as exc:
-        raise OfficeBridgeError(f"Could not convert RTF to PDF: {exc}") from exc
-    if not os.path.isfile(output_pdf) or os.path.getsize(output_pdf) < 8:
-        raise OfficeBridgeError("The bundled RTF converter did not produce a valid PDF.")
-    with open(output_pdf, "rb") as stream:
-        if not stream.read(5).startswith(b"%PDF-"):
-            raise OfficeBridgeError("The RTF converter output is not a valid PDF.")
-    return output_pdf
-
-
-def _word_to_pdf(source: str, output_pdf: str) -> str:
-    if Path(source).suffix.lower() == ".rtf":
-        return _rtf_to_pdf(source, output_pdf)
+        process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                                   start_new_session=os.name != "nt")
+    except OSError as exc:
+        raise OfficeBridgeError(f"Could not start the document engine: {exc}") from exc
+    finally:
+        if frozen_windows:
+            ctypes.windll.kernel32.SetDllDirectoryW(sys._MEIPASS)
     try:
-        import aspose.words_foss as aw
-        input_path = source
-        if Path(source).suffix.lower() in {".docm", ".dotx", ".dotm"}:
-            fd, input_path = tempfile.mkstemp(suffix=".docx", prefix="pdfstudio_word_")
-            os.close(fd)
-            shutil.copyfile(source, input_path)
-        try:
-            document = aw.Document(input_path)
-            # Aspose.Words FOSS exposes PDF rendering through LdmPdfWriter;
-            # Document.save(SaveFormat.PDF) belongs to a different API and fails.
-            from aspose.words_foss.pdf_writer import LdmPdfWriter
-            LdmPdfWriter().write(document.light_document_model, output_pdf)
-        finally:
-            if input_path != source:
-                try:
-                    os.remove(input_path)
-                except OSError:
-                    pass
-    except Exception as exc:
-        raise OfficeBridgeError(f"Could not convert {Path(source).suffix.upper()} to PDF: {exc}") from exc
-    if not os.path.isfile(output_pdf) or os.path.getsize(output_pdf) < 8:
-        raise OfficeBridgeError("The bundled Word converter did not produce a valid PDF.")
-    with open(output_pdf, "rb") as stream:
-        if not stream.read(5).startswith(b"%PDF-"):
-            raise OfficeBridgeError("The Word converter output is not a valid PDF.")
+        output, _ = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        if os.name == "nt":                        # soffice.bin is a child process
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True,
+                           creationflags=subprocess.CREATE_NO_WINDOW)
+        else:
+            os.killpg(process.pid, 9)
+        process.communicate()
+        raise OfficeBridgeError("Document conversion timed out.") from exc
+    return (output or b"").decode("utf-8", "replace").strip()
+
+
+def _sniff_extension(source: str) -> str:
+    """Trust the file contents over its name (renamed or mislabelled documents)."""
+    ext = Path(source).suffix.lower()
+    with open(source, "rb") as stream:
+        header = stream.read(8)
+    if header.startswith(b"{\\rtf"):
+        return ".rtf"
+    if header.startswith(b"\xd0\xcf\x11\xe0"):       # binary Word 97-2003, or encrypted OOXML
+        return ext if ext in (".doc", ".dot", ".docx", ".docm") else ".doc"
+    if zipfile.is_zipfile(source):
+        with zipfile.ZipFile(source) as package:
+            if "word/document.xml" in package.namelist():
+                return ext if ext in (".docx", ".docm", ".dotx", ".dotm") else ".docx"
+        return ".pages" if ext == ".pages" else ext
+    return ext
+
+
+def _pages_preview(source: str, output_pdf: str) -> bool:
+    """iWork '09 (and some later) files carry an exact PDF rendering made by Pages itself."""
+    try:
+        with zipfile.ZipFile(source) as package:
+            for name in package.namelist():
+                if name.lower().endswith("quicklook/preview.pdf"):
+                    data = package.read(name)
+                    if data.startswith(b"%PDF-"):
+                        Path(output_pdf).write_bytes(data)
+                        return True
+    except (zipfile.BadZipFile, RuntimeError, OSError):
+        pass
+    return False
+
+
+def _engine_to_pdf(source: str, output_pdf: str) -> str:
+    engine = _find_soffice()
+    with tempfile.TemporaryDirectory(prefix="pdfstudio_engine_", ignore_cleanup_errors=True) as work:
+        # Neutral file name + private profile: safe with any path and with a running LibreOffice.
+        staged = os.path.join(work, "input" + _sniff_extension(source))
+        shutil.copyfile(source, staged)
+        profile = Path(work, "profile").as_uri()
+        log = _run_engine([engine, "-env:UserInstallation=" + profile, "--headless", "--norestore",
+                           "--convert-to", "pdf:writer_pdf_Export", "--outdir", work, staged])
+        result = os.path.join(work, "input.pdf")
+        if not os.path.isfile(result) or os.path.getsize(result) < 8:
+            raise OfficeBridgeError(
+                f"Could not open {Path(source).name}. It may be damaged, password-protected, "
+                f"or in an unsupported format. {log[-500:]}")
+        shutil.move(result, output_pdf)
     return output_pdf
 
 
@@ -177,16 +192,16 @@ def export_current_to_pages(pdf_path: str, original_pages: str, output_pages: st
 
 
 def import_to_pdf(source: str, output_dir: str) -> str:
-    """Convert Word documents in-process; Pages uses its bundled parser."""
+    """Render a Word or Pages document to PDF using only what ships with PDF Studio."""
     source = os.path.abspath(source)
     ext = Path(source).suffix.lower()
     if ext not in OFFICE_EXTENSIONS:
         raise OfficeBridgeError(f"Unsupported office extension: {ext}")
     os.makedirs(output_dir, exist_ok=True)
     target = os.path.join(output_dir, Path(source).stem + ".pdf")
-    if ext == ".pages":
-        with tempfile.TemporaryDirectory(prefix="pdfstudio_pages_") as work:
-            intermediate = os.path.join(work, Path(source).stem + ".docx")
-            pages_to_docx(source, intermediate)
-            return _word_to_pdf(intermediate, target)
-    return _word_to_pdf(source, target)
+    if ext == ".pages" and _pages_preview(source, target):
+        return target
+    try:
+        return _engine_to_pdf(source, target)
+    except OSError as exc:
+        raise OfficeBridgeError(f"Could not read {Path(source).name}: {exc}") from exc
