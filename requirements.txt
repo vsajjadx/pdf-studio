@@ -4,4 +4,4 @@ fonttools
 Pillow>=11.3
 pillow-heif
 pdf2docx>=0.5.8,<0.6
-aspose-words-foss>=26.5.0
+aspose-words-foss==26.5.0
