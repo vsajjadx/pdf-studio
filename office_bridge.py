@@ -113,19 +113,73 @@ def docx_to_pages(source_docx: str, original_pages: str, output_pages: str) -> s
     return output_pages
 
 
+def _libreoffice_executable() -> str:
+    """Locate the private, bundled LibreOffice runtime (or a developer PATH copy)."""
+    root = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    names = ("soffice.exe", "soffice") if os.name == "nt" else ("soffice", "soffice.exe")
+    candidates = []
+    for name in names:
+        candidates.extend((
+            os.path.join(root, "LibreOffice", "program", name),
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor", "LibreOffice", "program", name),
+        ))
+    for candidate in candidates:
+        if os.path.isfile(candidate):
+            return candidate
+    from_path = shutil.which("soffice") or shutil.which("soffice.exe")
+    if from_path:
+        return from_path
+    raise OfficeBridgeError(
+        "The bundled Office document engine is missing. Reinstall the complete PDF Studio package."
+    )
+
+
+def _libreoffice_to_pdf(source: str, output_pdf: str) -> str:
+    """Import legacy DOC, OOXML, RTF and Apple Pages with the same tested engine."""
+    output_dir = os.path.dirname(os.path.abspath(output_pdf))
+    os.makedirs(output_dir, exist_ok=True)
+    profile_dir = tempfile.mkdtemp(prefix="pdfstudio_lo_profile_")
+    try:
+        profile_uri = Path(profile_dir).resolve().as_uri()
+        args = [
+            _libreoffice_executable(), "--headless", "--nologo", "--nodefault",
+            "--nofirststartwizard", f"-env:UserInstallation={profile_uri}",
+            "--convert-to", "pdf:writer_pdf_Export", "--outdir", output_dir,
+            os.path.abspath(source),
+        ]
+        try:
+            result = subprocess.run(
+                args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                timeout=240, check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise OfficeBridgeError(f"Office engine could not convert {Path(source).name}: {exc}") from exc
+        produced = os.path.join(output_dir, Path(source).stem + ".pdf")
+        if result.returncode != 0 or not os.path.isfile(produced):
+            detail = (result.stderr or result.stdout or "No PDF was produced").strip()
+            raise OfficeBridgeError(f"Could not convert {Path(source).suffix.upper()} to PDF: {detail[-2500:]}")
+        if os.path.normcase(os.path.abspath(produced)) != os.path.normcase(os.path.abspath(output_pdf)):
+            shutil.move(produced, output_pdf)
+        if os.path.getsize(output_pdf) < 8:
+            raise OfficeBridgeError("The bundled Office engine produced an empty PDF.")
+        with open(output_pdf, "rb") as stream:
+            if not stream.read(5).startswith(b"%PDF-"):
+                raise OfficeBridgeError("The Office engine output is not a valid PDF.")
+        return output_pdf
+    finally:
+        shutil.rmtree(profile_dir, ignore_errors=True)
+
+
 def import_to_pdf(source: str, output_dir: str) -> str:
-    """Convert Word/Pages input locally using only engines bundled with PDF Studio."""
+    """Convert supported Word and Pages documents with the private bundled office engine."""
     source = os.path.abspath(source)
     ext = Path(source).suffix.lower()
+    if ext not in OFFICE_EXTENSIONS:
+        raise OfficeBridgeError(f"Unsupported office extension: {ext}")
     os.makedirs(output_dir, exist_ok=True)
     target = os.path.join(output_dir, Path(source).stem + ".pdf")
-    if ext in WORD_EXTENSIONS:
-        return _word_to_pdf(source, target)
-    if ext == ".pages":
-        intermediate = os.path.join(output_dir, Path(source).stem + ".docx")
-        pages_to_docx(source, intermediate)
-        return _word_to_pdf(intermediate, target)
-    raise OfficeBridgeError(f"Unsupported office extension: {ext}")
+    return _libreoffice_to_pdf(source, target)
 
 
 def export_pdf_to_docx(pdf_path: str, output_path: str) -> str:
