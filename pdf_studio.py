@@ -7757,6 +7757,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
                         tab.source_path = os.path.abspath(p)
                         tab.title = os.path.basename(p)
                         tab.suggest = os.path.splitext(p)[0] + ".pdf"
+                        tab.path = None
                         self.on_tab_changed(tab)
                 except OfficeBridgeError as e:
                     problems.append(os.path.basename(p) + ": " + str(e))
@@ -8164,7 +8165,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
         try:
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
             source = tab.path
-            if tab.dirty:
+            if tab.dirty or tab.source_path or not tab.path:
                 fd, temporary = tempfile.mkstemp(suffix=".pdf", prefix="pdfstudio_word_export_")
                 os.close(fd)
                 tab._commit_editor()
