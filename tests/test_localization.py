@@ -34,6 +34,42 @@ class PersianLocalizationTests(unittest.TestCase):
         self.assertFalse(pdf_studio._pdfstudio_has_arabic("English 123"))
         self.assertEqual(pdf_studio._pdfstudio_normalize_arabic("ﺍﯾﻦ ﺑﯿﻤﻪ"), "این بیمه")
 
+    def test_unembedded_arabic_font_is_repaired_for_display(self):
+        fitz = pdf_studio._ensure_fitz()
+        doc = fitz.open()
+        page = doc.new_page()
+        font_xref = doc.get_new_xref()
+        cmap_xref = doc.get_new_xref()
+        stream_xref = doc.get_new_xref()
+        doc.update_object(
+            font_xref,
+            f"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica "
+            f"/Encoding /WinAnsiEncoding /ToUnicode {cmap_xref} 0 R >>",
+        )
+        cmap = (
+            b"/CIDInit /ProcSet findresource begin\\n12 dict begin\\nbegincmap\\n"
+            b"/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\\n"
+            b"/CMapName /Adobe-Identity-UCS def\\n/CMapType 2 def\\n"
+            b"1 begincodespacerange\\n<00> <FF>\\nendcodespacerange\\n"
+            b"1 beginbfchar\\n<41> <FE8D>\\nendbfchar\\n"
+            b"endcmap\\nCMapName currentdict /CMap defineresource pop\\nend\\nend"
+        )
+        doc.update_object(cmap_xref, f"<< /Length {len(cmap)} >>")
+        doc.update_stream(cmap_xref, cmap)
+        content = b"BT /F1 20 Tf 40 700 Td (A) Tj ET"
+        doc.update_object(stream_xref, f"<< /Length {len(content)} >>")
+        doc.update_stream(stream_xref, content)
+        doc.xref_set_key(page.xref, "Resources", f"<< /Font << /F1 {font_xref} 0 R >> >>")
+        doc.xref_set_key(page.xref, "Contents", f"{stream_xref} 0 R")
+
+        self.assertIn("ﺍ", page.get_text())
+        self.assertEqual(len(pdf_studio._pdfstudio_unembedded_arabic_spans(page)), 1)
+        before = doc.tobytes()
+        pix = pdf_studio._pdfstudio_get_pixmap(page, matrix=fitz.Matrix(1, 1), alpha=False)
+        self.assertGreater(pix.width, 0)
+        self.assertEqual(doc.tobytes(), before)
+        doc.close()
+
     def test_render_fallback_does_not_mutate_source_pdf(self):
         fitz = pdf_studio._ensure_fitz()
         doc = fitz.open()
