@@ -19,7 +19,7 @@ Register menu:  python pdf_studio.py --install      (remove: --uninstall)
                 and lists the app under Settings > Default apps
 Icon file:      python pdf_studio.py --export-icon pdfstudio.ico   (used for the .exe build)
 """
-import sys, os, re, time, glob, tempfile, math, bisect, string, html as _html, shutil
+import sys, os, re, time, glob, tempfile, math, bisect, string, html as _html, shutil, unicodedata
 
 # A few Windows utilities (notably VPN clients) install their own Qt6Core.dll.
 # PyInstaller normally adds the bundled Qt directory to the DLL search path, but
@@ -547,6 +547,199 @@ def pix_to_qimage(pix):
     img = QImage(pix.samples_mv, pix.width, pix.height, pix.stride, fmt)
     img._keep = pix                                         # the image reads straight from the pixmap: no copy
     return img
+
+def _pdfstudio_has_arabic(text):
+    """Recognize Arabic-script text, including presentation-form glyphs emitted by legacy PDFs."""
+    return any(
+        "\u0600" <= ch <= "\u06ff"
+        or "\u0750" <= ch <= "\u077f"
+        or "\u08a0" <= ch <= "\u08ff"
+        or "\ufb50" <= ch <= "\ufdff"
+        or "\ufe70" <= ch <= "\ufeff"
+        for ch in text
+    )
+
+
+def _pdfstudio_normalize_arabic(text):
+    """Convert Arabic presentation forms to logical Unicode before shaping with HarfBuzz."""
+    return unicodedata.normalize("NFKC", text)
+
+
+def _pdfstudio_font_archive():
+    """Find a system font with Arabic coverage without bundling or redistributing proprietary fonts."""
+    roots = []
+    windir = os.environ.get("WINDIR")
+    local = os.environ.get("LOCALAPPDATA")
+    if windir:
+        roots.append(os.path.join(windir, "Fonts"))
+    if local:
+        roots.append(os.path.join(local, "Microsoft", "Windows", "Fonts"))
+    roots.extend((
+        "/usr/share/fonts/truetype/noto",
+        "/usr/share/fonts/opentype/noto",
+        "/usr/share/fonts/truetype/freefont",
+        "/usr/local/share/fonts",
+    ))
+    candidates = (
+        "tahoma.ttf", "arial.ttf", "segoeui.ttf",
+        "NotoSansArabic-Regular.ttf", "NotoSansArabic.ttf",
+        "NotoSans-Regular.ttf", "FreeSans.ttf",
+    )
+    for root in roots:
+        if not os.path.isdir(root):
+            continue
+        for name in candidates:
+            path = os.path.join(root, name)
+            if os.path.isfile(path):
+                return os.path.dirname(path), os.path.basename(path)
+    return None, None
+
+
+def _pdfstudio_sample_background(page, rect):
+    """Sample a uniform side color so replacement never paints over a photograph or gradient."""
+    fitz = _ensure_fitz()
+    for margin in (1.5, 2.5, 3.5, 5.0):
+        probe = fitz.Rect(rect.x0 - margin, rect.y0 - margin,
+                          rect.x1 + margin, rect.y1 + margin)
+        pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), clip=probe,
+                              colorspace=fitz.csRGB, alpha=False)
+        width, height, stride = pix.width, pix.height, pix.stride
+        if width < 6 or height < 6 or pix.n < 3:
+            continue
+        samples = pix.samples
+        border = 2
+        channels = [[], [], []]
+        # Sample only the left and right margins. Top/bottom often touch adjacent
+        # text lines or table rules even when the underlying cell is a solid color.
+        for y in range(border, height - border, 3):
+            for x in (border, width - border - 1):
+                offset = y * stride + x * pix.n
+                for channel in range(3):
+                    channels[channel].append(samples[offset + channel])
+        if not channels[0]:
+            continue
+        if any(max(values) - min(values) > 28 for values in channels):
+            continue
+        medians = [sorted(values)[len(values) // 2] for values in channels]
+        return tuple(value / 255.0 for value in medians)
+    return None
+
+
+def _pdfstudio_unembedded_arabic_spans(page):
+    """Return Arabic text spans whose PDF font resource has no embedded font program."""
+    doc = page.parent
+    embedded = set()
+    for font in page.get_fonts(full=True):
+        xref, basefont = font[0], font[3]
+        if not xref:
+            continue
+        try:
+            if doc.extract_font(xref)[3]:
+                embedded.add(basefont.split("+", 1)[-1].replace(",", "").lower())
+        except Exception:
+            continue
+    bad = []
+    for block in page.get_text("dict").get("blocks", []):
+        for line in block.get("lines", []):
+            for span in line.get("spans", []):
+                if not _pdfstudio_has_arabic(span.get("text", "")):
+                    continue
+                name = span.get("font", "").split("+", 1)[-1].replace(",", "").lower()
+                if name not in embedded:
+                    bad.append(span)
+    return bad
+
+
+def _pdfstudio_prepare_render_page(page):
+    """Create a display-only repaired page when legacy unembedded Arabic fonts render as glyph IDs.
+
+    The source PDF is never modified. A one-page copy is used, only affected text runs are
+    covered and re-typeset from their Unicode text, and vector rules crossing those runs are
+    restored after the replacement text is inserted.
+    """
+    fitz = _ensure_fitz()
+    spans = _pdfstudio_unembedded_arabic_spans(page)
+    if not spans:
+        return page, None
+    font_dir, font_file = _pdfstudio_font_archive()
+    if not font_file:
+        return page, None
+
+    source_doc = page.parent
+    temp_doc = fitz.open()
+    try:
+        temp_doc.insert_pdf(source_doc, from_page=page.number, to_page=page.number)
+        target = temp_doc[0]
+        spans = _pdfstudio_unembedded_arabic_spans(target)
+        if not spans:
+            temp_doc.close()
+            return page, None
+
+        # Preserve horizontal / vertical table rules that happen to cross a text rectangle.
+        masks, safe_spans, rules = [], [], []
+        for span in spans:
+            rect = fitz.Rect(span["bbox"])
+            rect.x0 -= 0.35
+            rect.x1 += 0.35
+            rect.y0 -= 0.25
+            rect.y1 += 0.25
+            background = _pdfstudio_sample_background(target, rect)
+            if background is None:
+                continue  # never cover text laid over a photograph, gradient, or non-uniform artwork
+            masks.append(rect)
+            safe_spans.append(span)
+            target.add_redact_annot(rect, fill=background, cross_out=False)
+
+        if not masks:
+            temp_doc.close()
+            return page, None
+
+        for drawing in target.get_drawings():
+            for item in drawing.get("items", []):
+                if item[0] == "l":
+                    a, b = item[1], item[2]
+                    line_rect = fitz.Rect(a, b).normalize()
+                    line_rect = fitz.Rect(line_rect.x0 - 0.5, line_rect.y0 - 0.5,
+                                           line_rect.x1 + 0.5, line_rect.y1 + 0.5)
+                    if any(line_rect.intersects(mask) for mask in masks):
+                        rules.append((a, b, drawing.get("color") or (0, 0, 0),
+                                      drawing.get("width") or 0.5))
+
+        target.apply_redactions(images=0, graphics=0, text=1)
+        archive = fitz.Archive(font_dir)
+        css = (
+            "@font-face { font-family: PDFStudioFallback; "
+            f"src: url('{font_file}'); }}"
+            "* { font-family: PDFStudioFallback, sans-serif; color: #000; "
+            "margin: 0; padding: 0; line-height: 1.0; }"
+            "div { direction: rtl; text-align: right; unicode-bidi: plaintext; }"
+        )
+        for span, rect in zip(safe_spans, masks):
+            text = _pdfstudio_normalize_arabic(span.get("text", ""))
+            markup = "<div>" + _html.escape(text) + "</div>"
+            result = target.insert_htmlbox(
+                rect, markup, css=css, archive=archive, scale_low=0.55, overlay=True
+            )
+            if result[0] < 0:
+                raise RuntimeError("Arabic fallback text did not fit its original PDF text bounds")
+
+        for a, b, color, width in rules:
+            target.draw_line(a, b, color=color, width=width, overlay=True)
+        return target, temp_doc
+    except Exception:
+        temp_doc.close()
+        return page, None
+
+
+def _pdfstudio_get_pixmap(page, **kwargs):
+    """Render a page with display-only Arabic font fallback when its source font is not embedded."""
+    render_page, owner = _pdfstudio_prepare_render_page(page)
+    try:
+        return render_page.get_pixmap(**kwargs)
+    finally:
+        if owner is not None:
+            owner.close()
+
 
 
 def icon_pixmap(n=256):
@@ -1428,6 +1621,7 @@ def _draw_page_banded(painter, page, dest, r, rotation=0, grayscale=False, compr
     compress=True sends far less data to the printer without touching quality: only the area that
     holds content is rendered and sent, strips that are pure white are skipped (the paper is already
     white), and grayscale pages are rendered straight to 8-bit gray."""
+    page, render_owner = _pdfstudio_prepare_render_page(page)
     pr = page.rect
     dx, dy, dw, dh = dest
     rotation %= 360
@@ -1478,6 +1672,8 @@ def _draw_page_banded(painter, page, dest, r, rotation=0, grayscale=False, compr
         y += n
     if rotation:
         painter.restore()
+    if render_owner is not None:
+        render_owner.close()
 
 
 def print_pdf(parent, doc, st, docname):
@@ -3134,7 +3330,7 @@ class PrintDialog(DarkTitleBarMixin, QDialog):
             s = dw / bw if bw else 1.0
             uw, uh = pr.width * s, pr.height * s                           # the page's own size on paper
             mscale = max(0.05, min(s * k, 2.5))                            # cap preview render cost
-            img = pix_to_qimage(self.doc[pno].get_pixmap(matrix=fitz.Matrix(mscale, mscale), alpha=False))
+            img = pix_to_qimage(_pdfstudio_get_pixmap(self.doc[pno], matrix=fitz.Matrix(mscale, mscale), alpha=False))
             if self.ck_grayscale.isChecked():
                 img = img.convertToFormat(QImage.Format.Format_Grayscale8).convertToFormat(QImage.Format.Format_RGB32)
             ccx, ccy = base_x + (tx + dw / 2) * k, base_y + (ty + dh / 2) * k
@@ -5075,7 +5271,7 @@ class DocTab(QWidget):
 
     # ---------- rendering (continuous view) ----------
     def thumb_icon(self, i):
-        pix = self.doc[i].get_pixmap(matrix=fitz.Matrix(0.32, 0.32), alpha=False)
+        pix = _pdfstudio_get_pixmap(self.doc[i], matrix=fitz.Matrix(0.32, 0.32), alpha=False)
         img = QPixmap.fromImage(pix_to_qimage(pix))
         out = QPixmap(img.size())                           # square page with a thin grey outline
         out.fill(Qt.GlobalColor.transparent)
@@ -5257,7 +5453,7 @@ class DocTab(QWidget):
     def render_page(self, i, force=False):
         if i >= len(self.labels) or (i in self.imgs and not force):
             return
-        pix = self.doc[i].get_pixmap(matrix=fitz.Matrix(self.zoom, self.zoom), alpha=False)
+        pix = _pdfstudio_get_pixmap(self.doc[i], matrix=fitz.Matrix(self.zoom, self.zoom), alpha=False)
         img = pix_to_qimage(pix)
         self.imgs[i] = img
         self.labels[i].setPixmap(QPixmap.fromImage(img))
@@ -5614,7 +5810,7 @@ class DocTab(QWidget):
                 if file_format == "jpg":
                     rect = self.doc[index].rect
                     scale = min(200 / 72, 6000 / max(rect.width, rect.height))
-                    pix = self.doc[index].get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+                    pix = _pdfstudio_get_pixmap(self.doc[index], matrix=fitz.Matrix(scale, scale), alpha=False)
                     pix.save(temp_path)
                 else:
                     out = fitz.open()

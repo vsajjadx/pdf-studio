@@ -2,6 +2,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import unittest
+from unittest.mock import patch
 
 from PyQt6.QtCore import Qt, QSettings
 from PyQt6.QtGui import QColor
@@ -27,6 +28,43 @@ class PersianLocalizationTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.main.close()
         cls.app.processEvents()
+
+    def test_arabic_presentation_forms_are_detected_and_normalized(self):
+        self.assertTrue(pdf_studio._pdfstudio_has_arabic("ﺍﯾﻦ ﺑﯿﻤﻪ"))
+        self.assertTrue(pdf_studio._pdfstudio_has_arabic("فارسی"))
+        self.assertFalse(pdf_studio._pdfstudio_has_arabic("English 123"))
+        self.assertEqual(pdf_studio._pdfstudio_normalize_arabic("ﺍﯾﻦ ﺑﯿﻤﻪ"), "این بیمه")
+
+    def test_unembedded_arabic_font_is_repaired_for_display(self):
+        fitz = pdf_studio._ensure_fitz()
+        doc = fitz.open()
+        page = doc.new_page()
+        page.insert_text((40, 40), "A")
+        fake_span = {"text": "ﺍﯾﻦ ﺑﯿﻤﻪ", "font": "Helvetica",
+                     "size": 12, "bbox": (30, 20, 100, 48)}
+        with patch.object(pdf_studio, "_pdfstudio_unembedded_arabic_spans",
+                          side_effect=[[fake_span], [fake_span]]):
+            repaired, owner = pdf_studio._pdfstudio_prepare_render_page(page)
+        self.assertIsNotNone(owner)
+        self.assertIn("این بيمه", pdf_studio._pdfstudio_normalize_arabic(repaired.get_text()))
+        pix = repaired.get_pixmap(matrix=fitz.Matrix(1, 1), alpha=False)
+        self.assertGreater(pix.width, 0)
+        owner.close()
+        self.assertEqual(page.get_text(), "A" + chr(10))
+        doc.close()
+
+    def test_render_fallback_does_not_mutate_source_pdf(self):
+        fitz = pdf_studio._ensure_fitz()
+        doc = fitz.open()
+        page = doc.new_page()
+        page.insert_text((40, 40), "Source document must remain unchanged")
+        before_text = page.get_text()
+        before_contents = [doc.xref_stream(x) for x in page.get_contents()]
+        pix = pdf_studio._pdfstudio_get_pixmap(page, matrix=fitz.Matrix(1, 1), alpha=False)
+        self.assertGreater(pix.width, 0)
+        self.assertEqual(page.get_text(), before_text)
+        self.assertEqual([doc.xref_stream(x) for x in page.get_contents()], before_contents)
+        doc.close()
 
     def test_document_names_are_not_translated(self):
         tabs = QTabWidget()
