@@ -1,6 +1,6 @@
 """Self-contained Office/iWork conversion bridge used by PDF Studio.
 
-All converters are bundled into the Windows application at build time. Users do not
+Documents are read by PDF Studio's own code (office_reader.py). Users do not
 need Microsoft Office, LibreOffice, Apple Pages, Python, or any separate runtime.
 """
 from __future__ import annotations
@@ -9,9 +9,10 @@ import os
 import subprocess
 import sys
 import tempfile
-import shutil
 import zipfile
 from pathlib import Path
+
+import office_reader
 
 WORD_EXTENSIONS = {".doc", ".docx", ".docm", ".dotx", ".dotm", ".dot", ".rtf"}
 PAGES_EXTENSIONS = {".pages"}
@@ -53,71 +54,6 @@ def _run(args: list[str], timeout: int = 180) -> None:
         raise OfficeBridgeError(detail[-3000:])
 
 
-def _find_soffice() -> str:
-    """Locate the LibreOffice engine shipped inside the application folder."""
-    override = os.environ.get("PDFSTUDIO_SOFFICE")
-    if override and os.path.isfile(override):
-        return override
-    roots = [getattr(sys, "_MEIPASS", None), os.path.dirname(os.path.abspath(sys.executable)),
-             os.path.dirname(os.path.abspath(__file__))]
-    names = ("soffice.com", "soffice.exe") if os.name == "nt" else ("soffice",)
-    for root in filter(None, roots):
-        for name in names:
-            candidate = os.path.join(root, "LibreOffice", "program", name)
-            if os.path.isfile(candidate):
-                return candidate
-    if not getattr(sys, "frozen", False):          # running from source
-        found = shutil.which("soffice")
-        if found:
-            return found
-    raise OfficeBridgeError("The bundled document engine is missing from this PDF Studio build.")
-
-
-def _run_engine(args: list[str], timeout: int = 300) -> str:
-    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
-    frozen_windows = os.name == "nt" and getattr(sys, "frozen", False)
-    if frozen_windows:                             # don't leak PyInstaller's DLL folder to the child
-        import ctypes
-        ctypes.windll.kernel32.SetDllDirectoryW(None)
-    try:
-        process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
-                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                                   start_new_session=os.name != "nt")
-    except OSError as exc:
-        raise OfficeBridgeError(f"Could not start the document engine: {exc}") from exc
-    finally:
-        if frozen_windows:
-            ctypes.windll.kernel32.SetDllDirectoryW(sys._MEIPASS)
-    try:
-        output, _ = process.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired as exc:
-        if os.name == "nt":                        # soffice.bin is a child process
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True,
-                           creationflags=subprocess.CREATE_NO_WINDOW)
-        else:
-            os.killpg(process.pid, 9)
-        process.communicate()
-        raise OfficeBridgeError("Document conversion timed out.") from exc
-    return (output or b"").decode("utf-8", "replace").strip()
-
-
-def _sniff_extension(source: str) -> str:
-    """Trust the file contents over its name (renamed or mislabelled documents)."""
-    ext = Path(source).suffix.lower()
-    with open(source, "rb") as stream:
-        header = stream.read(8)
-    if header.startswith(b"{\\rtf"):
-        return ".rtf"
-    if header.startswith(b"\xd0\xcf\x11\xe0"):       # binary Word 97-2003, or encrypted OOXML
-        return ext if ext in (".doc", ".dot", ".docx", ".docm") else ".doc"
-    if zipfile.is_zipfile(source):
-        with zipfile.ZipFile(source) as package:
-            if "word/document.xml" in package.namelist():
-                return ext if ext in (".docx", ".docm", ".dotx", ".dotm") else ".docx"
-        return ".pages" if ext == ".pages" else ext
-    return ext
-
-
 def _pages_preview(source: str, output_pdf: str) -> bool:
     """iWork '09 (and some later) files carry an exact PDF rendering made by Pages itself."""
     try:
@@ -131,24 +67,6 @@ def _pages_preview(source: str, output_pdf: str) -> bool:
     except (zipfile.BadZipFile, RuntimeError, OSError):
         pass
     return False
-
-
-def _engine_to_pdf(source: str, output_pdf: str) -> str:
-    engine = _find_soffice()
-    with tempfile.TemporaryDirectory(prefix="pdfstudio_engine_", ignore_cleanup_errors=True) as work:
-        # Neutral file name + private profile: safe with any path and with a running LibreOffice.
-        staged = os.path.join(work, "input" + _sniff_extension(source))
-        shutil.copyfile(source, staged)
-        profile = Path(work, "profile").as_uri()
-        log = _run_engine([engine, "-env:UserInstallation=" + profile, "--headless", "--norestore",
-                           "--convert-to", "pdf:writer_pdf_Export", "--outdir", work, staged])
-        result = os.path.join(work, "input.pdf")
-        if not os.path.isfile(result) or os.path.getsize(result) < 8:
-            raise OfficeBridgeError(
-                f"Could not open {Path(source).name}. It may be damaged, password-protected, "
-                f"or in an unsupported format. {log[-500:]}")
-        shutil.move(result, output_pdf)
-    return output_pdf
 
 
 def pages_to_docx(source: str, output_docx: str) -> str:
@@ -192,7 +110,7 @@ def export_current_to_pages(pdf_path: str, original_pages: str, output_pages: st
 
 
 def import_to_pdf(source: str, output_dir: str) -> str:
-    """Render a Word or Pages document to PDF using only what ships with PDF Studio."""
+    """Render a Word or Pages document to PDF with PDF Studio's own readers."""
     source = os.path.abspath(source)
     ext = Path(source).suffix.lower()
     if ext not in OFFICE_EXTENSIONS:
@@ -202,6 +120,9 @@ def import_to_pdf(source: str, output_dir: str) -> str:
     if ext == ".pages" and _pages_preview(source, target):
         return target
     try:
-        return _engine_to_pdf(source, target)
-    except OSError as exc:
-        raise OfficeBridgeError(f"Could not read {Path(source).name}: {exc}") from exc
+        office_reader.render_pdf(*office_reader.document_to_html(source), target)
+    except (OSError, office_reader.ReaderError) as exc:
+        raise OfficeBridgeError(f"Could not open {Path(source).name}: {exc}") from exc
+    if not os.path.isfile(target) or os.path.getsize(target) < 8:
+        raise OfficeBridgeError("The document could not be rendered.")
+    return target

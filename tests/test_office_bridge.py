@@ -8,17 +8,13 @@ from unittest import mock
 import office_bridge
 
 
-def _has_engine():
-    try:
-        return bool(office_bridge._find_soffice())
-    except office_bridge.OfficeBridgeError:
-        return False
-
-
-HAS_ENGINE = _has_engine()
-
-
 class BundledOfficeBridgeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PyQt6.QtWidgets import QApplication
+        cls.app = QApplication.instance() or QApplication([])
+
     def _write_minimal_docx(self, path):
         """Create a tiny real OOXML package so CI exercises the installed converter, not a mock."""
         content_types = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -41,7 +37,6 @@ class BundledOfficeBridgeTests(unittest.TestCase):
             package.writestr("_rels/.rels", relationships)
             package.writestr("word/document.xml", document)
 
-    @unittest.skipUnless(HAS_ENGINE, "LibreOffice engine not available")
     def test_real_ooxml_word_formats_convert_without_mutating_sources(self):
         with tempfile.TemporaryDirectory() as folder:
             for extension in (".docx", ".docm", ".dotx", ".dotm"):
@@ -51,7 +46,7 @@ class BundledOfficeBridgeTests(unittest.TestCase):
                     self._write_minimal_docx(source)
                     with open(source, "rb") as stream:
                         original_hash = hashlib.sha256(stream.read()).digest()
-                    office_bridge._engine_to_pdf(source, target)
+                    office_bridge.office_reader.render_pdf(*office_bridge.office_reader.document_to_html(source), target)
                     with open(target, "rb") as stream:
                         self.assertTrue(stream.read(5).startswith(b"%PDF-"))
                     with open(source, "rb") as stream:
@@ -73,7 +68,6 @@ class BundledOfficeBridgeTests(unittest.TestCase):
                 self.assertEqual(office_bridge.pages_to_docx(source, target), target)
             self.assertTrue(os.path.getsize(target))
 
-    @unittest.skipUnless(HAS_ENGINE, "LibreOffice engine not available")
     def test_rtf_keeps_persian_text_even_when_mislabelled(self):
         import fitz
         body = "".join(f"\\u{ord(c)}?" for c in "سلام")
@@ -90,21 +84,11 @@ class BundledOfficeBridgeTests(unittest.TestCase):
             source = os.path.join(folder, "old.pages")
             with zipfile.ZipFile(source, "w") as package:
                 package.writestr("QuickLook/Preview.pdf", b"%PDF-1.4 preview")
-            with mock.patch.object(office_bridge, "_engine_to_pdf") as engine:
+            with mock.patch.object(office_bridge.office_reader, "render_pdf") as engine:
                 result = office_bridge.import_to_pdf(source, os.path.join(folder, "out"))
             engine.assert_not_called()
             with open(result, "rb") as stream:
                 self.assertEqual(stream.read(), b"%PDF-1.4 preview")
-
-    def test_every_extension_reaches_the_engine(self):
-        with tempfile.TemporaryDirectory() as folder:
-            for extension in sorted(office_bridge.OFFICE_EXTENSIONS):
-                with self.subTest(extension=extension):
-                    source = os.path.join(folder, "input" + extension)
-                    open(source, "wb").close()
-                    with mock.patch.object(office_bridge, "_engine_to_pdf", return_value="ok") as engine:
-                        self.assertEqual(office_bridge.import_to_pdf(source, os.path.join(folder, "out")), "ok")
-                        engine.assert_called_once()
 
     def test_pages_writeback_calls_bundled_converter(self):
         with tempfile.TemporaryDirectory() as folder:

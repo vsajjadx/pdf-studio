@@ -34,28 +34,8 @@ jobs:
       - name: Build bundled Pages converter
         working-directory: pages-bridge
         run: cargo build --release --locked --package pages-bridge
-      - name: Fetch the LibreOffice engine (bundled into the app)
-        shell: pwsh
-        run: |
-          $v = "26.8.3.1"
-          $msi = "$env:RUNNER_TEMP\lo.msi"
-          curl.exe -fL --retry 5 -o $msi "https://downloadarchive.documentfoundation.org/libreoffice/old/$v/win/x86_64/LibreOffice_${v}_Win_x86-64.msi"
-          if ($LASTEXITCODE) { throw "LibreOffice download failed" }
-          $sig = Get-AuthenticodeSignature $msi
-          if ($sig.Status -ne "Valid") { throw "LibreOffice MSI signature: $($sig.Status)" }
-          $out = "$env:RUNNER_TEMP\lo"
-          $p = Start-Process msiexec.exe -ArgumentList "/a `"$msi`" /qn TARGETDIR=`"$out`"" -Wait -PassThru
-          if ($p.ExitCode) { throw "msiexec failed: $($p.ExitCode)" }
-          $exe = Get-ChildItem $out -Recurse -Filter soffice.exe | Select-Object -First 1
-          $root = $exe.Directory.Parent.FullName
-          Copy-Item $root LibreOffice -Recurse
-          Remove-Item LibreOffice/help, LibreOffice/readmes, LibreOffice/*.msi -Recurse -Force -ErrorAction SilentlyContinue
-          foreach ($dll in "msvcp140.dll","msvcp140_1.dll","msvcp140_2.dll","vcruntime140.dll","vcruntime140_1.dll") {
-            if (-not (Test-Path "LibreOffice/program/$dll")) { Copy-Item "$env:SystemRoot\System32\$dll" LibreOffice/program/ }
-          }
-          "PDFSTUDIO_SOFFICE=$PWD\LibreOffice\program\soffice.com" >> $env:GITHUB_ENV
       - name: Compile Python sources
-        run: python -m compileall -q pdf_studio.py tests
+        run: python -m compileall -q pdf_studio.py office_bridge.py office_reader.py tests
       - name: Run complete Persian UI, dialog, and document-name regression suite
         env:
           QT_QPA_PLATFORM: offscreen
@@ -69,9 +49,6 @@ jobs:
           # PyMuPDF can contribute ICU 78 with suffixed exports. Qt 6.11 expects
           # the Windows ICU ABI (ucnv_open), so let Windows resolve its system ICU.
           Remove-Item -LiteralPath dist/PDFStudio/_internal/icuuc.dll -Force -ErrorAction SilentlyContinue
-      - name: Put the document engine next to PDFStudio.exe
-        shell: pwsh
-        run: Copy-Item LibreOffice dist/PDFStudio/LibreOffice -Recurse
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path dist/PDFStudio -DestinationPath PDFStudio-windows.zip
