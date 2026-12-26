@@ -156,7 +156,7 @@ def merge_main(paths):
         except OSError:
             pass
 
-    items = sorted({os.path.abspath(p) for p in items if p.lower().endswith(ALL_EXT) and os.path.exists(p)},
+    items = sorted({os.path.abspath(p) for p in items if p.lower().endswith(OPEN_EXT) and os.path.exists(p)},
                    key=_natural_key)
     if not items:
         _msg("فایل معتبری برای باز کردن پیدا نشد.\nNo supported file was found.", 0x30)
