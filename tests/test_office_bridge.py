@@ -99,31 +99,25 @@ class BundledOfficeBridgeTests(unittest.TestCase):
 
     def test_word_to_pdf_uses_bundled_python_engine(self):
         with tempfile.TemporaryDirectory() as folder:
-            source = os.path.join(folder, "input.docx")
+            source = os.path.join(folder, "input.doc")
             target = os.path.join(folder, "output.pdf")
             open(source, "wb").close()
-            class FakeLdmDocument:
-                source_path = None
             class FakeDocument:
                 def __init__(self, path):
-                    self.light_document_model = FakeLdmDocument()
-                    self.light_document_model.source_path = path
-            class FakePdfWriter:
-                def write(self, document, path):
-                    self.asserted_source = document.source_path
-                    with open(path, "wb") as stream:
+                    self.source_path = path
+                def save(self, output, save_format):
+                    self.saved_format = save_format
+                    with open(output, "wb") as stream:
                         stream.write(b"%PDF-1.7\\n")
             fake_aspose = types.ModuleType("aspose")
             fake_aspose.__path__ = []
             fake_words = types.ModuleType("aspose.words_foss")
             fake_words.__path__ = []
             fake_words.Document = FakeDocument
-            fake_pdf_writer = types.ModuleType("aspose.words_foss.pdf_writer")
-            fake_pdf_writer.LdmPdfWriter = FakePdfWriter
+            fake_words.SaveFormat = types.SimpleNamespace(PDF="pdf")
             with mock.patch.dict("sys.modules", {
                     "aspose": fake_aspose,
-                    "aspose.words_foss": fake_words,
-                    "aspose.words_foss.pdf_writer": fake_pdf_writer}):
+                    "aspose.words_foss": fake_words}):
                 self.assertEqual(office_bridge._word_to_pdf(source, target), target)
             with open(target, "rb") as stream:
                 self.assertTrue(stream.read(5) == b"%PDF-")
