@@ -35,5 +35,25 @@ class PagesPreviewTests(unittest.TestCase):
                 office_bridge.pages_preview(source, os.path.join(folder, "out.pdf"))
 
 
+    def test_pdf_exports_to_real_docx_package(self):
+        try:
+            import pymupdf
+            from pdf2docx import Converter
+        except ImportError:
+            self.skipTest("DOCX conversion dependencies are not installed")
+        with tempfile.TemporaryDirectory() as folder:
+            pdf_path = os.path.join(folder, "source.pdf")
+            docx_path = os.path.join(folder, "output.docx")
+            doc = pymupdf.open()
+            page = doc.new_page()
+            page.insert_text((72, 72), "Editable Word export test")
+            doc.save(pdf_path)
+            doc.close()
+            office_bridge.export_pdf_to_docx(pdf_path, docx_path)
+            self.assertTrue(zipfile.is_zipfile(docx_path))
+            with zipfile.ZipFile(docx_path) as archive:
+                self.assertIn("word/document.xml", archive.namelist())
+
+
 if __name__ == "__main__":
     unittest.main()
