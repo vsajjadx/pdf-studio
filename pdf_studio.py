@@ -596,33 +596,33 @@ def _pdfstudio_font_archive():
 
 
 def _pdfstudio_sample_background(page, rect):
-    """Sample a uniform perimeter color so replacement never paints white over a colored cell."""
+    """Sample a uniform side color so replacement never paints over a photograph or gradient."""
     fitz = _ensure_fitz()
-    probe = fitz.Rect(rect.x0 - 1.5, rect.y0 - 1.5, rect.x1 + 1.5, rect.y1 + 1.5)
-    pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), clip=probe, colorspace=fitz.csRGB, alpha=False)
-    width, height, stride = pix.width, pix.height, pix.stride
-    if width < 6 or height < 6 or pix.n < 3:
-        return None
-    samples = pix.samples
-    border = 2
-    points = []
-    for x in range(border, width - border, 3):
-        points.append((x, border))
-        points.append((x, height - border - 1))
-    for y in range(border, height - border, 3):
-        points.append((border, y))
-        points.append((width - border - 1, y))
-    channels = [[], [], []]
-    for x, y in points:
-        offset = y * stride + x * pix.n
-        for channel in range(3):
-            channels[channel].append(samples[offset + channel])
-    if not points:
-        return None
-    medians = [sorted(values)[len(values) // 2] for values in channels]
-    if any(max(values) - min(values) > 28 for values in channels):
-        return None
-    return tuple(value / 255.0 for value in medians)
+    for margin in (1.5, 2.5, 3.5, 5.0):
+        probe = fitz.Rect(rect.x0 - margin, rect.y0 - margin,
+                          rect.x1 + margin, rect.y1 + margin)
+        pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), clip=probe,
+                              colorspace=fitz.csRGB, alpha=False)
+        width, height, stride = pix.width, pix.height, pix.stride
+        if width < 6 or height < 6 or pix.n < 3:
+            continue
+        samples = pix.samples
+        border = 2
+        channels = [[], [], []]
+        # Sample only the left and right margins. Top/bottom often touch adjacent
+        # text lines or table rules even when the underlying cell is a solid color.
+        for y in range(border, height - border, 3):
+            for x in (border, width - border - 1):
+                offset = y * stride + x * pix.n
+                for channel in range(3):
+                    channels[channel].append(samples[offset + channel])
+        if not channels[0]:
+            continue
+        if any(max(values) - min(values) > 28 for values in channels):
+            continue
+        medians = [sorted(values)[len(values) // 2] for values in channels]
+        return tuple(value / 255.0 for value in medians)
+    return None
 
 
 def _pdfstudio_unembedded_arabic_spans(page):
