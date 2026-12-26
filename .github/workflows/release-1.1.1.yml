@@ -24,8 +24,7 @@ jobs:
           --runtime-hook pdfstudio_rthook.py --hidden-import pymupdf
           --hidden-import fontTools.subset --collect-submodules fontTools.ttLib --collect-submodules pdf2docx
           --exclude-module pymupdf4llm --exclude-module pymupdf.layout --exclude-module pymupdf_layout
-          --exclude-module onnxruntime --exclude-module numpy
-          --name PDFStudio --icon pdfstudio.ico pdf_studio.py
+          --exclude-module onnxruntime           --name PDFStudio --icon pdfstudio.ico pdf_studio.py
       - name: Build and verify Setup
         run: |
           Remove-Item dist/PDFStudio/_internal/icuuc.dll -ErrorAction SilentlyContinue
