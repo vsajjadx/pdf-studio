@@ -32,6 +32,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
       - name: Build bundled Pages converter
+        working-directory: pages-bridge
         run: cargo build --release --locked --package pages-bridge
       - name: Compile Python sources
         run: python -m compileall -q pdf_studio.py tests
