@@ -16,7 +16,7 @@ A fast PDF reader and editor for Windows, built with PyQt6 and PyMuPDF. It looks
 - **Drag pages out.** Drag thumbnails to a folder or the Desktop to export them as separate PDF or JPG files. Drag thumbnails to reorder.
 - **Full print dialog.** Printer, A0–A5 and custom paper sizes, orientation, scale, page range, pages per sheet, duplex with flip on the long or short edge, paper source (auto or the bypass tray), paper type, save-toner and grayscale modes, and a live preview you can drag to reposition the content and zoom with the mouse wheel. Preview adjustments can apply to all printed pages, be edited independently per page, or be copied from one page to every other page or a custom page list.
 - **Explorer integration.** Right-click several PDFs or images to combine them, or a single file to open it directly.
-- **Standalone Word support.** Open `.doc`, `.docx`, `.docm` and `.rtf` files directly; the bundled offline document engine converts them for PDF Studio. No Microsoft Office, LibreOffice, Word, Python, or separate runtime is required.
+- **Standalone Word support.** Open `.doc`, `.docx`, `.docm`, `.dotx`, `.dotm` and `.rtf` files directly; the bundled offline document engine converts them for PDF Studio. No Microsoft Office, LibreOffice, Word, Python, or separate runtime is required.
 
 - **Word export.** Export PDF pages to editable `.docx` with the bundled `pdf2docx` converter. PDF reconstruction cannot restore the original semantic structure perfectly, so complex layouts may need cleanup in a Word-compatible editor.
 
