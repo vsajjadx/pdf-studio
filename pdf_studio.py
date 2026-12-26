@@ -73,6 +73,8 @@ def _readable_image_extensions():
 
 IMG_EXT = _readable_image_extensions()
 ALL_EXT = (".pdf",) + IMG_EXT
+from office_bridge import OFFICE_EXTENSIONS, OfficeBridgeError, import_to_pdf, export_pdf_to_docx, open_in_word_processor
+OPEN_EXT = ALL_EXT + tuple(sorted(OFFICE_EXTENSIONS))
 MERGE_TAG = "::merge::"                                    # first line of a hand-over: "combine the files below"
 
 
@@ -4567,7 +4569,7 @@ def _drop_paths(e):
     if not md.hasUrls():
         return []
     ps = [u.toLocalFile() for u in md.urls()]
-    return sorted((x for x in ps if x.lower().endswith(ALL_EXT) and os.path.isfile(x)), key=_natural_key)
+    return sorted((x for x in ps if x.lower().endswith(OPEN_EXT) and os.path.isfile(x)), key=_natural_key)
 
 
 class ZoomScroll(QScrollArea):
@@ -5106,6 +5108,7 @@ class DocTab(QWidget):
         super().__init__()
         self.main = main
         self.doc, self.path, self.cur = None, None, 0
+        self.source_path = None
         self.title, self.suggest = None, None               # unsaved in-memory documents (Combine): tab name, proposed file name
         self.redo_stack = []
         self.print_preferences = None
