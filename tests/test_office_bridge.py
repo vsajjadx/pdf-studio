@@ -68,19 +68,25 @@ class BundledOfficeBridgeTests(unittest.TestCase):
             source = os.path.join(folder, "input.docx")
             target = os.path.join(folder, "output.pdf")
             open(source, "wb").close()
-            class FakeDocument:
-                def __init__(self, path):
+            class FakeLdmDocument:
+                source_path = None
+            class FakeReader:
+                def load_file(self, path):
                     self.path = path
+                def to_light_document(self):
+                    document = FakeLdmDocument()
+                    document.source_path = self.path
+                    return document
             class FakePdfWriter:
                 def write(self, document, path):
-                    self.asserted_source = document.path
+                    self.asserted_source = document.source_path
                     with open(path, "wb") as stream:
                         stream.write(b"%PDF-1.7\\n")
             fake_aspose = types.ModuleType("aspose")
             fake_aspose.__path__ = []
             fake_words = types.ModuleType("aspose.words_foss")
             fake_words.__path__ = []
-            fake_words.Document = FakeDocument
+            fake_words.DocumentReader = FakeReader
             fake_pdf_writer = types.ModuleType("aspose.words_foss.pdf_writer")
             fake_pdf_writer.LdmPdfWriter = FakePdfWriter
             with mock.patch.dict("sys.modules", {
