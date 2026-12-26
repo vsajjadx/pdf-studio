@@ -699,6 +699,8 @@ def _pdfstudio_prepare_render_page(page):
                 if item[0] == "l":
                     a, b = item[1], item[2]
                     line_rect = fitz.Rect(a, b).normalize()
+                    line_rect = fitz.Rect(line_rect.x0 - 0.5, line_rect.y0 - 0.5,
+                                           line_rect.x1 + 0.5, line_rect.y1 + 0.5)
                     if any(line_rect.intersects(mask) for mask in masks):
                         rules.append((a, b, drawing.get("color") or (0, 0, 0),
                                       drawing.get("width") or 0.5))
