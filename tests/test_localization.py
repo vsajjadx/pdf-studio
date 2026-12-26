@@ -50,7 +50,7 @@ class PersianLocalizationTests(unittest.TestCase):
         pix = repaired.get_pixmap(matrix=fitz.Matrix(1, 1), alpha=False)
         self.assertGreater(pix.width, 0)
         owner.close()
-        self.assertEqual(page.get_text(), "A\\n")
+        self.assertEqual(page.get_text(), "A" + chr(10))
         doc.close()
 
     def test_render_fallback_does_not_mutate_source_pdf(self):
