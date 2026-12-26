@@ -64,8 +64,9 @@ def _word_to_pdf(source: str, output_pdf: str) -> str:
             os.close(fd)
             shutil.copyfile(source, input_path)
         try:
+            from aspose.words_foss.pdf_writer import LdmPdfWriter
             document = aw.Document(input_path)
-            document.save(output_pdf, aw.SaveFormat.PDF)
+            LdmPdfWriter().write(document, output_pdf)
         finally:
             if input_path != source:
                 try:
