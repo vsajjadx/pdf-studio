@@ -62,19 +62,6 @@ def _word_to_pdf(source: str, output_pdf: str) -> str:
             fd, input_path = tempfile.mkstemp(suffix=".docx", prefix="pdfstudio_word_")
             os.close(fd)
             shutil.copyfile(source, input_path)
-        elif Path(source).suffix.lower() == ".rtf":
-            # Aspose FOSS's RTF reader handles OLE2-wrapped RTF, not ordinary
-            # plain-text RTF files. Extract plain RTF text with the bundled
-            # pure-Python parser, then feed it through the normal TXT reader.
-            with open(source, "rb") as stream:
-                header = stream.read(8)
-            if header.startswith(b"{\\rtf"):
-                from striprtf.striprtf import rtf_to_text
-                raw_rtf = Path(source).read_text(encoding="cp1252", errors="replace")
-                plain_text = rtf_to_text(raw_rtf, encoding="cp1252", errors="replace")
-                fd, input_path = tempfile.mkstemp(suffix=".txt", prefix="pdfstudio_rtf_")
-                with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
-                    stream.write(plain_text)
         try:
             document = aw.Document(input_path)
             # Render the parsed Word model directly in-process; no Office executable.
