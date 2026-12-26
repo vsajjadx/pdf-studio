@@ -1,9 +1,9 @@
 """CI: drive the built PDFStudioThumb.dll exactly like Explorer does. Usage: thumbnail_smoke.py APP_DIR"""
 import ctypes
 import os
-import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from ctypes import wintypes
 
@@ -37,15 +37,13 @@ with tempfile.TemporaryDirectory() as folder:
     check(method(thumb, 3, ctypes.c_void_p, wintypes.DWORD)(thumb, stream, 0), "initialize")
     check(method(thumb, 0, ctypes.c_void_p, ctypes.c_void_p)(
         thumb, guid("e357fccd-a995-4576-b01f-234630154e96"), ctypes.byref(provider)), "query provider")
-    direct = os.path.join(folder, "direct.bin")               # diagnose the app separately from the DLL
-    code = subprocess.run([os.path.join(app, "PDFStudio.exe"), "--thumbnail", source, direct, "256"],
-                          timeout=120, env={**os.environ, "PDFSTUDIO_THUMB_LOG": direct + ".log"}).returncode
-    if os.path.exists(direct + ".log"):
-        print(open(direct + ".log", encoding="utf-8").read()[-1500:])
-    print("app exit code", code, "output bytes", os.path.getsize(direct) if os.path.exists(direct) else 0, flush=True)
     bitmap, alpha = wintypes.HBITMAP(), ctypes.c_int()
-    check(method(provider, 3, wintypes.UINT, ctypes.c_void_p, ctypes.c_void_p)(
-        provider, 256, ctypes.byref(bitmap), ctypes.byref(alpha)), "GetThumbnail")
+    started = time.monotonic()                                # first (cold) launch of the packaged app
+    hr = method(provider, 3, wintypes.UINT, ctypes.c_void_p, ctypes.c_void_p)(
+        provider, 256, ctypes.byref(bitmap), ctypes.byref(alpha))
+    print(f"::notice title=Thumbnail timing::hr=0x{hr & 0xffffffff:08X} seconds={time.monotonic() - started:.1f}",
+          flush=True)
+    check(hr, "GetThumbnail")
     method(provider, 2)(provider)
     method(thumb, 2)(thumb)
     method(stream, 2)(stream)
