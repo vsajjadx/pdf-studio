@@ -11,6 +11,14 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch bundled Apple Pages engine
+        uses: actions/checkout@v4
+        with:
+          repository: johnnyjack123/pages-bridge
+          ref: master
+          path: pages-bridge
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -18,10 +26,12 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pyinstaller
+      - name: Build bundled Pages converter
+        run: cargo build --release --locked --package pages-bridge
       - name: Package the Windows editor
         run: >
           python -m PyInstaller --noconfirm --onedir --windowed --noupx
-          --runtime-hook pdfstudio_rthook.py --hidden-import pymupdf
+          --runtime-hook pdfstudio_rthook.py --add-binary "pages-bridge/target/release/pages-bridge.exe;." --hidden-import pymupdf
           --hidden-import fontTools.subset --collect-submodules fontTools.ttLib --collect-submodules pdf2docx
           --exclude-module pymupdf4llm --exclude-module pymupdf.layout --exclude-module pymupdf_layout
           --exclude-module onnxruntime           --name PDFStudio --icon pdfstudio.ico pdf_studio.py
