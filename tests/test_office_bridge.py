@@ -1,58 +1,61 @@
 import os
 import tempfile
 import unittest
-import zipfile
+from unittest import mock
 
 import office_bridge
 
 
-class PagesPreviewTests(unittest.TestCase):
-    def test_extracts_embedded_pages_pdf_preview(self):
+class BundledOfficeBridgeTests(unittest.TestCase):
+    def test_pages_to_docx_uses_bundled_pages_bridge(self):
         with tempfile.TemporaryDirectory() as folder:
-            source = os.path.join(folder, "sample.pages")
-            target = os.path.join(folder, "sample.pdf")
-            with zipfile.ZipFile(source, "w") as archive:
-                archive.writestr("preview.pdf", b"%PDF-1.7\npreview")
-                archive.writestr("index.apxl", "<document/>")
-            self.assertEqual(office_bridge.pages_preview(source, target), target)
+            source = os.path.join(folder, "input.pages")
+            target = os.path.join(folder, "output.docx")
+            open(source, "wb").close()
+
+            def fake_run(args, timeout=180):
+                self.assertIn("pages-bridge.exe", args[0])
+                self.assertEqual(args[1:3], ["to-docx", source])
+                with open(target, "wb") as stream:
+                    stream.write(b"PK\\x03\\x04")
+
+            with mock.patch.object(office_bridge, "_run", side_effect=fake_run):
+                self.assertEqual(office_bridge.pages_to_docx(source, target), target)
+            self.assertTrue(os.path.getsize(target))
+
+    def test_word_to_pdf_uses_bundled_python_engine(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = os.path.join(folder, "input.docx")
+            target = os.path.join(folder, "output.pdf")
+            open(source, "wb").close()
+            class FakeDocument:
+                def __init__(self, path):
+                    self.path = path
+                def save(self, path, fmt):
+                    with open(path, "wb") as stream:
+                        stream.write(b"%PDF-1.7\\n")
+            class FakeAw:
+                Document = FakeDocument
+                class SaveFormat:
+                    PDF = object()
+            with mock.patch.dict("sys.modules", {"aspose_words_foss": FakeAw}):
+                self.assertEqual(office_bridge._word_to_pdf(source, target), target)
             with open(target, "rb") as stream:
-                self.assertTrue(stream.read().startswith(b"%PDF-"))
+                self.assertTrue(stream.read(5) == b"%PDF-")
 
-    def test_reports_pages_without_preview(self):
+    def test_pages_writeback_calls_bundled_converter(self):
         with tempfile.TemporaryDirectory() as folder:
-            source = os.path.join(folder, "sample.pages")
-            with zipfile.ZipFile(source, "w") as archive:
-                archive.writestr("index.apxl", "<document/>")
-            with self.assertRaises(office_bridge.OfficeBridgeError):
-                office_bridge.pages_preview(source, os.path.join(folder, "out.pdf"))
-
-    def test_rejects_non_zip_pages_file(self):
-        with tempfile.TemporaryDirectory() as folder:
-            source = os.path.join(folder, "broken.pages")
-            with open(source, "wb") as stream:
-                stream.write(b"not a zip")
-            with self.assertRaises(office_bridge.OfficeBridgeError):
-                office_bridge.pages_preview(source, os.path.join(folder, "out.pdf"))
-
-
-    def test_pdf_exports_to_real_docx_package(self):
-        try:
-            import pymupdf
-            from pdf2docx import Converter
-        except ImportError:
-            self.skipTest("DOCX conversion dependencies are not installed")
-        with tempfile.TemporaryDirectory() as folder:
-            pdf_path = os.path.join(folder, "source.pdf")
-            docx_path = os.path.join(folder, "output.docx")
-            doc = pymupdf.open()
-            page = doc.new_page()
-            page.insert_text((72, 72), "Editable Word export test")
-            doc.save(pdf_path)
-            doc.close()
-            office_bridge.export_pdf_to_docx(pdf_path, docx_path)
-            self.assertTrue(zipfile.is_zipfile(docx_path))
-            with zipfile.ZipFile(docx_path) as archive:
-                self.assertIn("word/document.xml", archive.namelist())
+            docx = os.path.join(folder, "edited.docx")
+            pages = os.path.join(folder, "original.pages")
+            output = os.path.join(folder, "saved.pages")
+            for path in (docx, pages):
+                open(path, "wb").close()
+            def fake_run(args, timeout=180):
+                self.assertEqual(args[1], "to-pages")
+                with open(output, "wb") as stream:
+                    stream.write(b"PK\\x03\\x04")
+            with mock.patch.object(office_bridge, "_run", side_effect=fake_run):
+                self.assertEqual(office_bridge.docx_to_pages(docx, pages, output), output)
 
 
 if __name__ == "__main__":
