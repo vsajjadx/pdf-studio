@@ -5,6 +5,7 @@ on:
     branches: [main]
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
@@ -38,3 +39,25 @@ jobs:
               });
               core.info("Created " + tag + " at " + sha + ".");
             }
+
+  publish-release:
+    if: github.event.head_commit.message == 'Publish PDF Studio 1.3.0 Word and Pages release'
+    needs: create-release-tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the verified standalone Windows package
+        uses: actions/download-artifact@v4
+        with:
+          name: PDFStudio-windows
+          path: release-assets
+          run-id: 51967327555
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish PDF Studio 1.3.0
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.3.0
+          name: PDF Studio 1.3.0 — Offline Word and Apple Pages support
+          generate_release_notes: true
+          files: |
+            release-assets/PDFStudio-windows.zip
