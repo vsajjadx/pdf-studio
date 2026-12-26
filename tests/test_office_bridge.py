@@ -71,18 +71,22 @@ class BundledOfficeBridgeTests(unittest.TestCase):
             class FakeDocument:
                 def __init__(self, path):
                     self.path = path
-                def save(self, path, fmt):
+            class FakePdfWriter:
+                def write(self, document, path):
+                    self.asserted_source = document.path
                     with open(path, "wb") as stream:
                         stream.write(b"%PDF-1.7\\n")
             fake_aspose = types.ModuleType("aspose")
             fake_aspose.__path__ = []
             fake_words = types.ModuleType("aspose.words_foss")
+            fake_words.__path__ = []
             fake_words.Document = FakeDocument
-            class SaveFormat:
-                PDF = object()
-            fake_words.SaveFormat = SaveFormat
+            fake_pdf_writer = types.ModuleType("aspose.words_foss.pdf_writer")
+            fake_pdf_writer.LdmPdfWriter = FakePdfWriter
             with mock.patch.dict("sys.modules", {
-                    "aspose": fake_aspose, "aspose.words_foss": fake_words}):
+                    "aspose": fake_aspose,
+                    "aspose.words_foss": fake_words,
+                    "aspose.words_foss.pdf_writer": fake_pdf_writer}):
                 self.assertEqual(office_bridge._word_to_pdf(source, target), target)
             with open(target, "rb") as stream:
                 self.assertTrue(stream.read(5) == b"%PDF-")
