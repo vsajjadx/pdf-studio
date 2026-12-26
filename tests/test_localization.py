@@ -65,8 +65,12 @@ class PersianLocalizationTests(unittest.TestCase):
         self.assertIn("ﺍ", page.get_text())
         self.assertEqual(len(pdf_studio._pdfstudio_unembedded_arabic_spans(page)), 1)
         before = doc.tobytes()
-        pix = pdf_studio._pdfstudio_get_pixmap(page, matrix=fitz.Matrix(1, 1), alpha=False)
+        repaired, owner = pdf_studio._pdfstudio_prepare_render_page(page)
+        self.assertIsNotNone(owner)
+        self.assertIn("ا", repaired.get_text())
+        pix = repaired.get_pixmap(matrix=fitz.Matrix(1, 1), alpha=False)
         self.assertGreater(pix.width, 0)
+        owner.close()
         self.assertEqual(doc.tobytes(), before)
         doc.close()
 
