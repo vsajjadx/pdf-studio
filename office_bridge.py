@@ -27,8 +27,8 @@ def find_libreoffice() -> str | None:
     candidates = [
         shutil.which("soffice"),
         shutil.which("libreoffice"),
-        os.path.join(os.environ.get("PROGRAMFILES", r"C:\\Program Files"), "LibreOffice", "program", "soffice.exe"),
-        os.path.join(os.environ.get("PROGRAMFILES(X86)", r"C:\\Program Files (x86)"), "LibreOffice", "program", "soffice.exe"),
+        os.path.join(os.environ.get("PROGRAMFILES", "C:" + os.sep + "Program Files"), "LibreOffice", "program", "soffice.exe"),
+        os.path.join(os.environ.get("PROGRAMFILES(X86)", "C:" + os.sep + "Program Files (x86)"), "LibreOffice", "program", "soffice.exe"),
     ]
     return next((p for p in candidates if p and os.path.isfile(p)), None)
 
