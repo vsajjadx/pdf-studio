@@ -73,6 +73,31 @@ class BundledOfficeBridgeTests(unittest.TestCase):
             with open(target, "rb") as stream:
                 self.assertTrue(stream.read(5).startswith(b"%PDF-"))
 
+    def test_all_word_and_pages_extensions_use_the_bundled_office_engine(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for extension in sorted(office_bridge.OFFICE_EXTENSIONS):
+                with self.subTest(extension=extension):
+                    source = os.path.join(folder, 'input' + extension)
+                    output_dir = os.path.join(folder, 'out' + extension.replace('.', '_'))
+                    open(source, 'wb').close()
+                    expected = os.path.join(output_dir, 'input.pdf')
+                    with mock.patch.object(office_bridge, '_libreoffice_to_pdf', return_value=expected) as convert:
+                        self.assertEqual(office_bridge.import_to_pdf(source, output_dir), expected)
+                        convert.assert_called_once_with(source, expected)
+
+    def test_libreoffice_conversion_validates_pdf_signature(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = os.path.join(folder, 'input.doc')
+            output = os.path.join(folder, 'input.pdf')
+            open(source, 'wb').close()
+            def fake_run(args, **kwargs):
+                with open(output, 'wb') as stream:
+                    stream.write(b'%PDF-1.7\\n')
+                return types.SimpleNamespace(returncode=0, stdout='converted', stderr='')
+            with mock.patch.object(office_bridge, '_libreoffice_executable', return_value='soffice'), mock.patch.object(office_bridge.subprocess, 'run', side_effect=fake_run):
+                self.assertEqual(office_bridge._libreoffice_to_pdf(source, output), output)
+            with open(output, 'rb') as stream:
+                self.assertTrue(stream.read(5).startswith(b'%PDF-'))
     def test_word_to_pdf_uses_bundled_python_engine(self):
         with tempfile.TemporaryDirectory() as folder:
             source = os.path.join(folder, "input.docx")
