@@ -676,7 +676,7 @@ def _pdfstudio_prepare_render_page(page):
             return page, None
 
         # Preserve horizontal / vertical table rules that happen to cross a text rectangle.
-        masks, fills, rules = [], [], []
+        masks, safe_spans, rules = [], [], []
         for span in spans:
             rect = fitz.Rect(span["bbox"])
             rect.x0 -= 0.35
@@ -687,7 +687,7 @@ def _pdfstudio_prepare_render_page(page):
             if background is None:
                 continue  # never cover text laid over a photograph, gradient, or non-uniform artwork
             masks.append(rect)
-            fills.append(background)
+            safe_spans.append(span)
             target.add_redact_annot(rect, fill=background, cross_out=False)
 
         if not masks:
@@ -712,7 +712,7 @@ def _pdfstudio_prepare_render_page(page):
             "margin: 0; padding: 0; line-height: 1.0; }"
             "div { direction: rtl; text-align: right; unicode-bidi: plaintext; }"
         )
-        for span, rect in zip(spans, masks):
+        for span, rect in zip(safe_spans, masks):
             text = _pdfstudio_normalize_arabic(span.get("text", ""))
             markup = "<div>" + _html.escape(text) + "</div>"
             result = target.insert_htmlbox(
