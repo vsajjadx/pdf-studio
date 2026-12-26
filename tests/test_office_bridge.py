@@ -70,13 +70,10 @@ class BundledOfficeBridgeTests(unittest.TestCase):
             open(source, "wb").close()
             class FakeLdmDocument:
                 source_path = None
-            class FakeReader:
-                def load_file(self, path):
-                    self.path = path
-                def to_light_document(self):
-                    document = FakeLdmDocument()
-                    document.source_path = self.path
-                    return document
+            class FakeDocument:
+                def __init__(self, path):
+                    self.light_document_model = FakeLdmDocument()
+                    self.light_document_model.source_path = path
             class FakePdfWriter:
                 def write(self, document, path):
                     self.asserted_source = document.source_path
@@ -86,14 +83,12 @@ class BundledOfficeBridgeTests(unittest.TestCase):
             fake_aspose.__path__ = []
             fake_words = types.ModuleType("aspose.words_foss")
             fake_words.__path__ = []
-            fake_docx_reader = types.ModuleType("aspose.words_foss.docx_reader")
-            fake_docx_reader.DocumentReader = FakeReader
+            fake_words.Document = FakeDocument
             fake_pdf_writer = types.ModuleType("aspose.words_foss.pdf_writer")
             fake_pdf_writer.LdmPdfWriter = FakePdfWriter
             with mock.patch.dict("sys.modules", {
                     "aspose": fake_aspose,
                     "aspose.words_foss": fake_words,
-                    "aspose.words_foss.docx_reader": fake_docx_reader,
                     "aspose.words_foss.pdf_writer": fake_pdf_writer}):
                 self.assertEqual(office_bridge._word_to_pdf(source, target), target)
             with open(target, "rb") as stream:
