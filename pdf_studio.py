@@ -5109,6 +5109,7 @@ class DocTab(QWidget):
         self.main = main
         self.doc, self.path, self.cur = None, None, 0
         self.source_path = None
+        self.source_work_dir = None                       # temporary conversion files for imported Office documents
         self.title, self.suggest = None, None               # unsaved in-memory documents (Combine): tab name, proposed file name
         self.redo_stack = []
         self.print_preferences = None
@@ -7748,19 +7749,31 @@ class Main(DarkTitleBarMixin, QMainWindow):
             elif not os.path.isfile(p):
                 problems.append("Not a file:\n" + repr(p))
             elif os.path.splitext(p)[1].lower() in OFFICE_EXTENSIONS:
+                source_abs = os.path.normcase(os.path.abspath(p))
+                existing = next((self.tabs.widget(i) for i in range(self.tabs.count())
+                                 if self.tabs.widget(i).source_path
+                                 and os.path.normcase(os.path.abspath(self.tabs.widget(i).source_path)) == source_abs), None)
+                if existing is not None:
+                    self.tabs.setCurrentWidget(existing)
+                    continue
+                work = tempfile.mkdtemp(prefix="pdfstudio_office_")
                 try:
-                    work = tempfile.mkdtemp(prefix="pdfstudio_office_")
                     converted = import_to_pdf(p, work)
                     self.open_path(converted)
                     tab = self.cur_tab()
-                    if tab and tab.path and os.path.normcase(tab.path) == os.path.normcase(converted):
+                    if tab and tab.path and os.path.normcase(os.path.abspath(tab.path)) == os.path.normcase(os.path.abspath(converted)):
                         tab.source_path = os.path.abspath(p)
+                        tab.source_work_dir = work
                         tab.title = os.path.basename(p)
                         tab.suggest = os.path.splitext(p)[0] + ".pdf"
                         tab.path = None
                         self.on_tab_changed(tab)
+                        work = None                            # tab owns the conversion directory until it closes
                 except OfficeBridgeError as e:
                     problems.append(os.path.basename(p) + ": " + str(e))
+                finally:
+                    if work:
+                        shutil.rmtree(work, ignore_errors=True)
             elif self._is_pdf_file(p):
                 self.open_path(p)
             else:
@@ -7910,6 +7923,9 @@ class Main(DarkTitleBarMixin, QMainWindow):
                 d.close()
             except Exception:
                 pass
+        work_dir, t.source_work_dir = t.source_work_dir, None
+        if work_dir:
+            shutil.rmtree(work_dir, ignore_errors=True)
         t.deleteLater()
 
     def close_tab(self, i=None):
@@ -8138,7 +8154,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
     def open_dialog(self):
         patterns = " ".join("*" + ext for ext in OPEN_EXT)
         ps, _ = QFileDialog.getOpenFileNames(self, "Open documents", "",
-            f"Supported documents ({patterns});;PDF (*.pdf);;Word/OpenDocument (*.doc *.docx *.docm *.rtf *.odt *.ott);;Apple Pages (*.pages);;All files (*)")
+            f"Supported documents ({patterns});;PDF (*.pdf);;Word documents (*.doc *.docx *.docm *.dotx *.dotm *.rtf);;Apple Pages (*.pages);;All files (*)")
         self.open_paths(ps)
 
     def export_current_to_word(self):
