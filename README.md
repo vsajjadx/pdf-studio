@@ -10,6 +10,7 @@ A fast PDF reader and editor for Windows, built with PyQt6 and PyMuPDF. It looks
 
 - **Tabs, like a browser.** Every PDF you open gets its own tab, in order. Opening another PDF while the app is running adds a tab to the same window.
 - **Continuous view.** Scroll through all pages like one document. The status bar shows `Page x / n` and the zoom level. Ctrl + mouse wheel zooms; middle-click starts auto-scroll.
+- **Persian / Arabic PDF compatibility.** When a PDF uses non-embedded fonts with Arabic presentation-form text, PDF Studio repairs the display on a temporary page copy using an available system font and right-to-left shaping. The original PDF content is not changed.
 - **Page editing.** Delete, add blank, move, rotate and insert pages from other PDFs, merge PDFs at the end, edit text lines, and undo with Ctrl+Z.
 - **Edit bar (Ctrl+E).** Edited text keeps its own font (or pick another font, size, bold/italic, colour), align left / centre / right, line spacing, and line up several selected objects. Draw ready-made shapes (line, arrow, rectangle, square, rounded rectangle, ellipse, circle, triangle, right triangle, diamond, pentagon, hexagon, star, plus, block arrow) by clicking and dragging, with outline colour / thickness / style and fill. Add a page border to one page, a page range or all pages.
 - **Drag pages out.** Drag thumbnails to a folder or the Desktop to export them as separate PDF or JPG files. Drag thumbnails to reorder.
