@@ -68,7 +68,7 @@ class BundledOfficeBridgeTests(unittest.TestCase):
             source = os.path.join(folder, "input.rtf")
             target = os.path.join(folder, "output.pdf")
             with open(source, "w", encoding="ascii") as stream:
-                stream.write(r"{\\rtf1\\ansi\\deff0 {\\fonttbl{\\f0 Arial;}}\\f0\\fs24 PDF Studio RTF conversion smoke test\\par}")
+                stream.write(r"{\rtf1\ansi\deff0 {\fonttbl{\f0 Arial;}}\f0\fs24 PDF Studio RTF conversion smoke test\par}")
             office_bridge._word_to_pdf(source, target)
             with open(target, "rb") as stream:
                 self.assertTrue(stream.read(5).startswith(b"%PDF-"))
