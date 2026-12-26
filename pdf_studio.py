@@ -7740,11 +7740,26 @@ class Main(DarkTitleBarMixin, QMainWindow):
         problems = []
         for p in paths:
             if not os.path.exists(p):
-                problems.append(f"File not found:\n{p!r}")
-            elif not os.path.isfile(p) or not self._is_pdf_file(p):
-                problems.append(f"Not a PDF file:\n{p!r}")
-            else:
+                problems.append("File not found:\n" + repr(p))
+            elif not os.path.isfile(p):
+                problems.append("Not a file:\n" + repr(p))
+            elif os.path.splitext(p)[1].lower() in OFFICE_EXTENSIONS:
+                try:
+                    work = tempfile.mkdtemp(prefix="pdfstudio_office_")
+                    converted = import_to_pdf(p, work)
+                    self.open_path(converted)
+                    tab = self.cur_tab()
+                    if tab and tab.path and os.path.normcase(tab.path) == os.path.normcase(converted):
+                        tab.source_path = os.path.abspath(p)
+                        tab.title = os.path.basename(p)
+                        tab.suggest = os.path.splitext(p)[0] + ".pdf"
+                        self.on_tab_changed(tab)
+                except OfficeBridgeError as e:
+                    problems.append(os.path.basename(p) + ": " + str(e))
+            elif self._is_pdf_file(p):
                 self.open_path(p)
+            else:
+                problems.append("Unsupported file type:\n" + repr(p))
         if problems:
             QMessageBox.warning(self, "PDF Studio", "\n\n".join(problems))
 
