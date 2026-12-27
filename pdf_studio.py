@@ -130,42 +130,59 @@ def merge_main(paths):
     their path into the queue folder, then merges everything once."""
     qdir = os.path.join(tempfile.gettempdir(), "pdfstudio_merge")
     os.makedirs(qdir, exist_ok=True)
-    with open(os.path.join(qdir, f"{time.time_ns()}_{os.getpid()}.txt"), "w", encoding="utf-8") as f:
+    for old in glob.glob(os.path.join(qdir, "*.txt")):      # left over from a crashed run
+        try:
+            if time.time() - os.path.getmtime(old) > 120:
+                os.remove(old)
+        except OSError:
+            pass
+    entry = os.path.join(qdir, f"{time.time_ns()}_{os.getpid()}")
+    with open(entry + ".part", "w", encoding="utf-8") as f:
         f.write("\n".join(paths))
+    os.replace(entry + ".part", entry + ".txt")             # the leader never sees half-written entries
 
     lock = os.path.join(qdir, "leader.lock")
     try:
-        if time.time() - os.path.getmtime(lock) > 60:      # stale lock
+        if time.time() - os.path.getmtime(lock) > 15:       # stale lock (the leader touches it while alive)
             os.remove(lock)
     except OSError:
         pass
-    try:
-        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-    except FileExistsError:
-        return                                              # another process is the leader
-
-    try:
-        last, stable = -1, time.time()
-        while True:
-            files = glob.glob(os.path.join(qdir, "*.txt"))
-            if len(files) != last:
-                last, stable = len(files), time.time()
-            if time.time() - stable >= 0.35:
-                break
-            time.sleep(0.1)
-        items = []
-        for fp in files:
+    items, led = [], False
+    while True:
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        except OSError:
+            break                                           # another process is the leader
+        led = True
+        try:
+            last, stable = -1, time.time()
+            while True:                                     # wait until no new process has reported for a while
+                files = glob.glob(os.path.join(qdir, "*.txt"))
+                if len(files) != last:
+                    last, stable = len(files), time.time()
+                if time.time() - stable >= 1.5:
+                    break
+                try:
+                    os.utime(lock)
+                except OSError:
+                    pass
+                time.sleep(0.1)
+            for fp in files:
+                try:
+                    with open(fp, encoding="utf-8") as f:
+                        items += [l for l in f.read().splitlines() if l.strip()]
+                    os.remove(fp)
+                except OSError:
+                    pass
+        finally:
             try:
-                with open(fp, encoding="utf-8") as f:
-                    items += [l for l in f.read().splitlines() if l.strip()]
-                os.remove(fp)
+                os.remove(lock)
             except OSError:
                 pass
-    finally:
-        try:
-            os.remove(lock)
-        except OSError:
-            pass
+        if not glob.glob(os.path.join(qdir, "*.txt")):      # someone who saw the lock may have just arrived
+            break
+    if not led:
+        return
 
     items = sorted({os.path.abspath(p) for p in items if p.lower().endswith(OPEN_EXT) and os.path.exists(p)},
                    key=_natural_key)
@@ -203,8 +220,24 @@ def _read_image(path):
     return width, height, payload
 
 
+def _rotated_jpeg(path):
+    """(width, height, payload) for a JPEG that only needs a quarter/half turn, else None."""
+    if not path.lower().endswith((".jpg", ".jpeg")):
+        return None
+    from PIL import Image
+
+    with Image.open(path) as source:
+        turn = {3: 180, 6: 270, 8: 90}.get(source.getexif().get(274, 1))
+        if source.format != "JPEG" or turn is None:
+            return None
+        width, height = source.size
+    if turn != 180:
+        width, height = height, width
+    return width, height, {"filename": path, "rotate": turn}
+
+
 def _insert_image_page(doc, path, at=-1):
-    width, height, payload = _read_image(path)
+    width, height, payload = _rotated_jpeg(path) or _read_image(path)
     w, h = (842, 595) if width > height else (595, 842)
     scale = min((w - 40) / width, (h - 40) / height)
     x, y = (w - width * scale) / 2, (h - height * scale) / 2
@@ -227,11 +260,15 @@ def combine_to_doc(items):
             if p.lower().endswith(IMG_EXT):                 # image -> one fitted page
                 _insert_image_page(out, p)
                 continue
-            with fitz.open(p) as d:
-                if d.needs_pass and not d.authenticate(""):
-                    skipped.append(os.path.basename(p) + " (password)")
-                    continue
-                out.insert_pdf(d)
+            with tempfile.TemporaryDirectory(prefix="pdfstudio_combine_", ignore_cleanup_errors=True) as work:
+                source = p
+                if os.path.splitext(p)[1].lower() in OFFICE_EXTENSIONS:
+                    source = import_to_pdf(p, work)
+                with fitz.open(source) as d:
+                    if d.needs_pass and not d.authenticate(""):
+                        skipped.append(os.path.basename(p) + " (password)")
+                        continue
+                    out.insert_pdf(d)
         except Exception as e:
             skipped.append(f"{os.path.basename(p)} ({e})")
     return out, skipped
@@ -445,7 +482,7 @@ def install_context_menu():
     cmd = _base_cmd()
     icon = _icon_ref()                                      # exe resource when frozen, else a generated .ico
     # "Combine" in the right-click menu of PDFs and images (works for mixed selections)
-    for ext in ALL_EXT:
+    for ext in OPEN_EXT:
         base = f"{_REG_ROOT}\\{ext}\\shell\\PDFStudioCombine"
         _reg_set(base, "MUIVerb", "Combine (PDF Studio)")
         _reg_set(base, "Icon", icon)
@@ -478,15 +515,24 @@ def refresh_registration_if_stale():
     if sys.platform != "win32":
         return
     registered = _registered_exe()
-    if registered is None or os.path.exists(registered):
+    if registered is None or (os.path.exists(registered) and _combine_registered(".docx")):
         return                                              # never installed / uninstalled, or still valid
     import threading
     threading.Thread(target=install_context_menu, daemon=True).start()
 
 
+def _combine_registered(ext):
+    import winreg
+    try:
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, f"{_REG_ROOT}\\{ext}\\shell\\PDFStudioCombine"))
+        return True
+    except OSError:
+        return False
+
+
 def uninstall_context_menu():
     import winreg
-    for ext in ALL_EXT:
+    for ext in OPEN_EXT:
         _reg_delete_tree(f"{_REG_ROOT}\\{ext}\\shell\\PDFStudioCombine")
     for old in ("PDFStudioMerge", "PDFStudioEdit"):
         _reg_delete_tree(f"{_REG_ROOT}\\.pdf\\shell\\{old}")
@@ -5307,7 +5353,11 @@ class DocTab(QWidget):
 
     def _thumb_placeholder(self, i):
         r = self.doc[i].rect
-        out = QPixmap(max(1, math.ceil(r.width * 0.32)), max(1, math.ceil(r.height * 0.32)))
+        key = (max(1, math.ceil(r.width * 0.32)), max(1, math.ceil(r.height * 0.32)), T["THUMB_RIM"])
+        cache = self.__dict__.setdefault("_placeholders", {})
+        if key in cache:
+            return cache[key]
+        out = QPixmap(key[0], key[1])
         out.fill(QColor("white"))
         p = QPainter(out)
         p.setPen(QPen(QColor(*T["THUMB_RIM"]), 1))
@@ -5316,6 +5366,7 @@ class DocTab(QWidget):
         ic = QIcon()
         for mode in (QIcon.Mode.Normal, QIcon.Mode.Active, QIcon.Mode.Selected):
             ic.addPixmap(out, mode)
+        cache[key] = ic
         return ic
 
     def _thumb_tick(self, gen):
@@ -7755,7 +7806,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
             self.open_paths_deferred(paths)
             return
         if paths and paths[0] == MERGE_TAG:
-            self.open_combined(paths[1:])
+            self.open_combined(paths[1:], from_explorer=True)
             return
         problems = []
         for p in paths:
@@ -7796,10 +7847,15 @@ class Main(DarkTitleBarMixin, QMainWindow):
         if problems:
             QMessageBox.warning(self, "PDF Studio", "\n\n".join(problems))
 
-    def open_combined(self, items):
+    def open_combined(self, items, from_explorer=False):
         """Explorer > Combine: build the merged PDF in memory and show it as an unsaved tab."""
         items = [p for p in items if os.path.isfile(p)]
         if not items:
+            return
+        recent = getattr(self, "_recent_combine", None)
+        if from_explorer and recent and time.monotonic() - recent[1] < 8 and self.tabs.indexOf(recent[0]) >= 0:
+            recent[0].insert_files(items, len(recent[0].doc))
+            self._recent_combine = (recent[0], time.monotonic())
             return
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
@@ -7817,6 +7873,8 @@ class Main(DarkTitleBarMixin, QMainWindow):
         self.stack.setCurrentIndex(1)
         self.tabs.setCurrentIndex(i)
         self.on_tab_changed(tab)
+        if from_explorer:
+            self._recent_combine = (tab, time.monotonic())
         if skipped:
             QMessageBox.warning(self, "PDF Studio", "Skipped:\n" + "\n".join(skipped))
 
@@ -8148,7 +8206,7 @@ class Main(DarkTitleBarMixin, QMainWindow):
         self._language_fa.setChecked(self._settings.value("ui/language", "en") == "fa")
 
     def combine_dialog(self):
-        patterns = " ".join("*" + ext for ext in ALL_EXT)
+        patterns = " ".join("*" + ext for ext in OPEN_EXT)
         paths, _ = QFileDialog.getOpenFileNames(self, "Combine PDFs and pictures", "",
                                                 f"PDFs and pictures ({patterns});;All files (*)")
         if paths:
