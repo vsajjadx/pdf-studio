@@ -78,10 +78,24 @@ jobs:
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path dist/PDFStudio -DestinationPath PDFStudio-windows.zip
+      - name: Build the one-click installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --version=6.4.3 -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
+          $v = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.0" }
+          & $iscc /Qp "/DAppVersion=$v" installer\PDFStudio.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Test install, update over a running app, and uninstall
+        shell: pwsh
+        run: |
+          try { ./tests/installer_smoke.ps1 }
+          catch { Write-Host "::error title=Installer test::$($_.Exception.Message)"; exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: PDFStudio-windows
           path: |
+            PDFStudio-Setup.exe
             PDFStudio-windows.zip
       - name: Publish release (tags only)
         if: startsWith(github.ref, 'refs/tags/')
@@ -90,4 +104,5 @@ jobs:
           name: PDF Studio ${{ github.ref_name }} — Offline Word and Apple Pages support
           generate_release_notes: true
           files: |
+            PDFStudio-Setup.exe
             PDFStudio-windows.zip

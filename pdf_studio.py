@@ -8479,7 +8479,9 @@ if __name__ == "__main__":
     app.setWindowIcon(app_icon())
     if len(sys.argv) > 1 and sys.argv[1] in ("--install", "--uninstall"):
         (install_context_menu if sys.argv[1] == "--install" else uninstall_context_menu)()
-        if sys.argv[1] == "--install":
+        if "--quiet" in sys.argv:                           # the installer: no dialogs, no Settings window
+            pass
+        elif sys.argv[1] == "--install":
             _msg(f"Installed (previous version removed):\n{_app_exe()}\n\nSettings > Default apps will open now: "
                  "search 'PDF Studio' (or .pdf) and set it as default.", 0x40)
             try:
