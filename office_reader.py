@@ -304,7 +304,7 @@ class _Docx:
         return "".join(out)
 
 
-def read_docx(path):
+def read_docx(path, limit=None):
     with zipfile.ZipFile(path) as package:
         doc = _Docx(package)
         body = doc.xml("word/document.xml").find(W + "body")
@@ -318,6 +318,8 @@ def read_docx(path):
                 page[0], page[1] = (int(size.get(W + k, d)) / 20 for k, d in (("w", 11906), ("h", 16838)))
             if margin is not None:
                 page[2:] = [max(int(margin.get(W + k, 1440)), 0) / 20 for k in ("left", "top", "right", "bottom")]
+        if limit:                                            # previews only need the first page
+            del body[limit:]
         return doc.blocks(body), tuple(page)
 
 
@@ -330,7 +332,7 @@ _SKIP = {"colortbl", "stylesheet", "info", "header", "footer", "headerl", "heade
          "nonshppict", "fldinst", "pgdsctbl", "latentstyles", "xmlnstbl", "rsidtbl", "mmathPr"}
 
 
-def read_rtf(path):
+def read_rtf(path, limit=None):
     data = Path(path).read_bytes()
     state = {"b": 0, "i": 0, "ul": 0, "fs": 24, "uc": 1, "skip": False, "font": None, "align": "", "rtl": None,
              "dest": "", "intbl": False}
@@ -370,7 +372,7 @@ def read_rtf(path):
             blocks.append('<table border="1" cellspacing="0" cellpadding="4" width="100%">' + "".join(rows) + "</table>")
             rows.clear()
 
-    while pos < len(data):
+    while pos < len(data) and not (limit and len(blocks) >= limit):
         match = _TOKEN.match(data, pos)
         if not match:
             pos += 1
@@ -536,7 +538,7 @@ def _doc_text(path):
         return "".join(out)[:count]
 
 
-def read_doc(path):
+def read_doc(path, limit=None):
     text = _doc_text(path)
     text = re.sub("\x13[^\x13\x14\x15]*\x14", "", text)          # keep field results, drop field codes
     text = re.sub("\x13[^\x13\x14\x15]*\x15", "", text).replace("\x15", "")
@@ -548,7 +550,7 @@ def read_doc(path):
             blocks.append('<table border="1" cellspacing="0" cellpadding="4" width="100%">' + "".join(rows) + "</table>")
             rows.clear()
 
-    for line in re.split("(?<=\r)|(?<=\x07\x07)|(?<=\x0c)", text):
+    for line in re.split("(?<=\r)|(?<=\x07\x07)|(?<=\x0c)", text)[:limit]:
         if "\x07" in line:                                       # cells end in 0x07, a row in two of them
             cells = line.rstrip("\x07\r").split("\x07")
             rows.append("<tr>" + "".join(f"<td>{_paragraph(_esc(c), c)}</td>" for c in cells) + "</tr>")
@@ -666,7 +668,7 @@ def _pages_xml_text(data: bytes) -> list[str]:
     return out
 
 
-def read_pages(path):
+def read_pages(path, limit=None):
     with zipfile.ZipFile(path) as package:
         names = package.namelist()
         lines = []
@@ -693,28 +695,28 @@ def read_pages(path):
                 text = text.replace("\ufffc", "")
                 if text.strip():
                     lines += re.split("[\n\u2029]", text)
-        body = "".join(_paragraph(_esc(line.replace("\u2028", "\n")), line) for line in lines)
+        body = "".join(_paragraph(_esc(line.replace("\u2028", "\n")), line) for line in lines[:limit])
         pictures = [n for n in names if re.match(r"(.*/)?Data/.+\.(png|jpe?g)$", n, re.I)
                     and "-small" not in n and not posixpath.basename(n).startswith(("mt-", "st-"))]
-        body += "".join(f"<p>{_image(_read(package, n), 450)}</p>" for n in pictures[:50])
+        body += "".join(f"<p>{_image(_read(package, n), 450)}</p>" for n in pictures[:1 if limit else 50])
     if not body:
         raise ReaderError("No readable content was found in this Pages document.")
     return body, A4
 
 
 # ---------------------------------------------------------------- dispatch / render
-def document_to_html(path):
+def document_to_html(path, limit=None):
     with open(path, "rb") as stream:
         head = stream.read(8)
     try:
         if head.startswith(b"{\\rt"):
-            return read_rtf(path)
+            return read_rtf(path, limit)
         if head.startswith(b"\xd0\xcf\x11\xe0"):
-            return read_doc(path)
+            return read_doc(path, limit)
         if zipfile.is_zipfile(path):
             with zipfile.ZipFile(path) as package:
                 word = "word/document.xml" in package.namelist()
-            return read_docx(path) if word else read_pages(path)
+            return read_docx(path, limit) if word else read_pages(path, limit)
     except ReaderError:
         raise
     except Exception as exc:
@@ -722,22 +724,49 @@ def document_to_html(path):
     raise ReaderError("This file format is not supported (very old or damaged document).")
 
 
-def render_pdf(body: str, page, output_pdf: str) -> None:
-    from PyQt6.QtCore import QMarginsF, QSizeF
-    from PyQt6.QtGui import QFont, QPageLayout, QPageSize, QPdfWriter, QTextDocument
+def _document(body: str):
+    from PyQt6.QtGui import QFont, QTextDocument
 
     class SafeDocument(QTextDocument):
         def loadResource(self, kind, url):                       # embedded data only, never files or network
             return super().loadResource(kind, url) if url.scheme() == "data" else None
+
+    document = SafeDocument()
+    document.setDefaultFont(QFont("Arial", 11))
+    document.setDocumentMargin(0)
+    document.setHtml(body)
+    return document
+
+
+def render_first_page(body: str, page, size: int):
+    """Paint only page one straight into an image (no PDF round trip)."""
+    from PyQt6.QtCore import QRectF, QSizeF, Qt
+    from PyQt6.QtGui import QImage, QPainter
+
+    width, height, left, top, right, bottom = (value * 96 / 72 for value in page)
+    scale = size / max(width, height)
+    image = QImage(max(1, round(width * scale)), max(1, round(height * scale)), QImage.Format.Format_RGB32)
+    image.fill(Qt.GlobalColor.white)
+    document = _document(body)
+    content = QSizeF(width - left - right, height - top - bottom)
+    document.setPageSize(content)
+    painter = QPainter(image)
+    painter.scale(scale, scale)
+    painter.translate(left, top)
+    document.drawContents(painter, QRectF(0, 0, content.width(), content.height()))
+    painter.end()
+    return image
+
+
+def render_pdf(body: str, page, output_pdf: str) -> None:
+    from PyQt6.QtCore import QMarginsF, QSizeF
+    from PyQt6.QtGui import QPageLayout, QPageSize, QPdfWriter
 
     width, height, left, top, right, bottom = page
     writer = QPdfWriter(output_pdf)
     writer.setResolution(96)
     writer.setPageSize(QPageSize(QSizeF(width, height), QPageSize.Unit.Point))
     writer.setPageMargins(QMarginsF(left, top, right, bottom), QPageLayout.Unit.Point)
-    document = SafeDocument()
-    document.setDefaultFont(QFont("Arial", 11))
-    document.setDocumentMargin(0)
-    document.setHtml(body)
+    document = _document(body)
     document.setPageSize(QSizeF(writer.width(), writer.height()))   # also stops Qt adding page numbers
     document.print(writer)

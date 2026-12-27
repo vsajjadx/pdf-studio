@@ -7,7 +7,6 @@ from __future__ import annotations
 import os
 import struct
 import sys
-import tempfile
 import zipfile
 
 CLSID = "{6D0E5B7A-3C1F-4B8E-9A52-1F4C7E2B9D31}"
@@ -27,50 +26,41 @@ def _embedded_picture(path):
     return None
 
 
-def _sniffed_suffix(path):
-    with open(path, "rb") as stream:
-        head = stream.read(8)
-    if head.startswith(b"{\\rt"):
-        return ".rtf"
-    if head.startswith(b"\xd0\xcf\x11\xe0"):
-        return ".doc"
-    with zipfile.ZipFile(path) as package:
-        return ".docx" if "word/document.xml" in package.namelist() else ".pages"
+def _pages_pdf_preview(source):
+    """Older Pages files hold only a PDF preview; MuPDF is loaded just for those."""
+    if not zipfile.is_zipfile(source):
+        return None
+    with zipfile.ZipFile(source) as package:
+        name = next((n for n in package.namelist() if n.lower().endswith("quicklook/preview.pdf")), None)
+        if not name or package.getinfo(name).file_size > 100 * 1024 * 1024:
+            return None
+        data = package.read(name)
+    import pymupdf
+
+    with pymupdf.open(stream=data, filetype="pdf") as pdf:
+        return pdf[0].get_pixmap(alpha=False).tobytes("png")
 
 
 def make_thumbnail(source: str, output: str, size: int) -> None:
-    import pymupdf
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtGui import QGuiApplication, QImage
 
     size = max(32, min(int(size), 1024))
-    picture = _embedded_picture(source)
-    if picture:
-        pixmap = pymupdf.Pixmap(picture)
-    else:
-        from PyQt6.QtGui import QGuiApplication
-        from office_bridge import import_to_pdf
+    picture = _embedded_picture(source) or _pages_pdf_preview(source)
+    image = QImage.fromData(picture) if picture else QImage()
+    if image.isNull():
+        import office_reader
 
         app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])   # noqa: F841 (fonts)
-        with tempfile.TemporaryDirectory(prefix="pdfstudio_thumb_", ignore_cleanup_errors=True) as work:
-            staged = os.path.join(work, "document" + _sniffed_suffix(source))
-            with open(source, "rb") as src, open(staged, "wb") as dst:
-                dst.write(src.read())
-            with pymupdf.open(import_to_pdf(staged, os.path.join(work, "out"))) as pdf:
-                page = pdf[0]
-                zoom = size / max(page.rect.width, page.rect.height)
-                pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
-    if pixmap.alpha:
-        pixmap = pymupdf.Pixmap(pixmap, 0)
-    if pixmap.colorspace is None or pixmap.colorspace.n != 3:
-        pixmap = pymupdf.Pixmap(pymupdf.csRGB, pixmap)
-    if max(pixmap.width, pixmap.height) > size:
-        scale = size / max(pixmap.width, pixmap.height)
-        pixmap = pymupdf.Pixmap(pixmap, max(1, int(pixmap.width * scale)), max(1, int(pixmap.height * scale)))
-
-    rgb, count = pixmap.samples, pixmap.width * pixmap.height
-    bgra = bytearray(b"\xff") * (count * 4)
-    bgra[0::4], bgra[1::4], bgra[2::4] = rgb[2::3], rgb[1::3], rgb[0::3]
+        image = office_reader.render_first_page(*office_reader.document_to_html(source, limit=60), size)
+    if max(image.width(), image.height()) > size:
+        image = image.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio,
+                             Qt.TransformationMode.SmoothTransformation)
+    image = image.convertToFormat(QImage.Format.Format_RGB32)           # BGRA in memory
+    bits = image.constBits()
+    bits.setsize(image.sizeInBytes())
     with open(output, "wb") as stream:
-        stream.write(b"PSTH" + struct.pack("<ii", pixmap.width, pixmap.height) + bgra)
+        stream.write(b"PSTH" + struct.pack("<ii", image.width(), image.height()) + bytes(bits))
 
 
 def main(args) -> int:
